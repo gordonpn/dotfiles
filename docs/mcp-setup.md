@@ -310,6 +310,14 @@ runtime build and cache root to share the coordination daemon.
 - **Hook Integration:** Capture hooks are staged in `~/.local/share/ai-memory/hooks/` for automated session lifecycle recording.
 - **Setup & Verification:** `bin/mcp-sync` checks the binary stamp, extracts hooks if missing, and verifies service availability. Run `ai-memory status` or check `curl -fsSL http://127.0.0.1:49374/healthz` for daemon health.
 
+### agy-fast (Antigravity Plugin)
+
+[INK-Q/agy-fast](https://github.com/INK-Q/agy-fast) provides 5 eager local MCP tools (`batch_search`, `apply_edits`, `quick_outline`, `read_slices`, `run_checks`), a `SessionStart` workspace snapshot hook, and routing rules under `rules/AGENTS.md`.
+
+- **Reproducible Setup:** Run `just setup-agy-fast` (`scripts/setup-agy-fast.sh`), which shallow-clones `v0.3.2` (verified commit `24939e5188485a6110edf5a5e0ca86cfa92cd2cc`) and installs to `~/.gemini/config/plugins/agy-fast`. Requires Node.js `>= 20` (optional `ripgrep` for faster search).
+- **Shell Alias Integration:** Because it registers as a standard Antigravity plugin, `agy`, `agyc`, and `agyw` automatically load it on new sessions.
+- **Diagnostics & Controls:** Run `node ~/.gemini/config/plugins/agy-fast/scripts/install.mjs doctor` for health checks, `config --auto-update notify` (or `off`) to override the default 4-hour background tag updater, `dist/benchmark.mjs analyze --local --split-usage` to benchmark local transcripts offline, or `uninstall` to remove it.
+
 ### cc-thinking-skills (Thinking Model Router)
 
 `tjboudreaux/cc-thinking-skills` contains specialized thinking skills for reasoning, architecture, debugging, and verification.
