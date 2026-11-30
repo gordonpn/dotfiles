@@ -681,6 +681,69 @@ class TestLintAgents(unittest.TestCase):
 
             self.assertEqual(issues, [])
 
+    def test_rule_byte_cap_enforced_across_gemini_agents_and_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            at_cap = "a" * lint_agents.MAX_RULE_FILE_BYTES
+            repo = write_skill_repo(Path(tmp), gemini_md=at_cap)
+            (repo / "AGENTS.md").write_text(at_cap, encoding="utf-8")
+            rules_dir = repo / "dotfiles" / "gemini" / "antigravity-cli" / "rules"
+            rules_dir.mkdir(parents=True)
+            valid_prefix = "---\ntrigger: always_on\ndescription: Valid rule.\n---\n"
+            (rules_dir / "ok.md").write_text(
+                valid_prefix + ("b" * (lint_agents.MAX_RULE_FILE_BYTES - len(valid_prefix))),
+                encoding="utf-8",
+            )
+            self.assertEqual(lint_agents.lint_repository(repo), [])
+
+            (repo / "AGENTS.md").write_text("a" * (lint_agents.MAX_RULE_FILE_BYTES + 1), encoding="utf-8")
+            issues = lint_agents.lint_repository(repo)
+            self.assertEqual(len(issues), 1)
+            self.assertIn("24000 byte cap", issues[0].message)
+
+    def test_claude_imports_and_rule_frontmatter_and_steering_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = write_skill_repo(Path(tmp))
+            (repo / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
+            (repo / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+            rules_dir = repo / "dotfiles" / "gemini" / "antigravity-cli" / "rules"
+            rules_dir.mkdir(parents=True)
+            (rules_dir / "auto.md").write_text(
+                "---\ntrigger: always_on\ndescription: Delegate rules.\n---\n# Auto\n",
+                encoding="utf-8",
+            )
+            steering_dir = repo / "dotfiles" / "steering"
+            steering_dir.mkdir(parents=True)
+            (steering_dir / "clean.md").write_text("# Clean\n", encoding="utf-8")
+
+            self.assertEqual(lint_agents.lint_repository(repo), [])
+
+            (repo / "CLAUDE.md").write_text("@MISSING.md\n", encoding="utf-8")
+            (rules_dir / "auto.md").write_text(
+                "---\ntrigger: invalid_trigger\ndescription: \"\"\n---\n",
+                encoding="utf-8",
+            )
+            (steering_dir / "clean.md").write_text("Bad em dash \u2014 here\n", encoding="utf-8")
+            issues = lint_agents.lint_repository(repo)
+            messages = [issue.message for issue in issues]
+            self.assertTrue(any("broken @import target" in m for m in messages))
+            self.assertTrue(any("must be one of:" in m for m in messages))
+            self.assertTrue(any("missing non-empty 'description'" in m for m in messages))
+            self.assertTrue(any("em dash" in m for m in messages))
+
+    def test_config_templates_syntax_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = write_skill_repo(Path(tmp))
+            settings = repo / "dotfiles" / "gemini" / "settings.json"
+            settings.write_text("{bad json", encoding="utf-8")
+            codex_dir = repo / "dotfiles" / "codex"
+            codex_dir.mkdir(parents=True)
+            (codex_dir / "config.template.toml").write_text("[broken\n", encoding="utf-8")
+
+            issues = lint_agents.lint_repository(repo)
+            messages = [issue.message for issue in issues]
+            self.assertTrue(any("invalid JSON config" in m for m in messages))
+            self.assertTrue(any("invalid TOML config" in m for m in messages))
+
 
 if __name__ == "__main__":
     unittest.main()

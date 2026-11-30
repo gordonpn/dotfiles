@@ -4,14 +4,19 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeAlias
 from urllib.parse import unquote
+
+MAX_RULE_FILE_BYTES: int = 24_000
+VALID_RULE_TRIGGERS: frozenset[str] = frozenset({"always_on", "model_decision", "glob", "manual"})
 
 FORBIDDEN_DASHES: dict[str, str] = {
     "\u2013": "en dash (U+2013)",
@@ -870,6 +875,24 @@ def _decode_sniffed_text(file_path: Path) -> tuple[str | None, str | None]:
         return None, f"file is not valid UTF-8: {exc}"
 
 
+def _validate_non_empty_str_field(
+    doc_path: Path,
+    fields: dict[str, YamlValue],
+    key: str,
+) -> tuple[str | None, list[LintIssue]]:
+    if key not in fields or fields[key] is None:
+        return None, [LintIssue(path=doc_path, line=1, message=f"frontmatter missing non-empty '{key}'")]
+    raw_val = fields[key]
+    if not isinstance(raw_val, str):
+        return None, [
+            LintIssue(path=doc_path, line=1, message=f"frontmatter '{key}' must be a non-empty string")
+        ]
+    trimmed = raw_val.strip()
+    if not trimmed:
+        return None, [LintIssue(path=doc_path, line=1, message=f"frontmatter missing non-empty '{key}'")]
+    return trimmed, []
+
+
 def _validate_frontmatter_fields(
     skill_md: Path,
     skill_dir_name: str,
@@ -877,42 +900,86 @@ def _validate_frontmatter_fields(
 ) -> list[LintIssue]:
     issues: list[LintIssue] = []
 
-    if "name" not in fields or fields["name"] is None:
-        issues.append(LintIssue(path=skill_md, line=1, message="frontmatter missing non-empty 'name'"))
-    else:
-        name_val = fields["name"]
-        if not isinstance(name_val, str):
-            issues.append(
-                LintIssue(path=skill_md, line=1, message="frontmatter 'name' must be a non-empty string")
+    name, name_issues = _validate_non_empty_str_field(skill_md, fields, "name")
+    issues.extend(name_issues)
+    if name is not None and name != skill_dir_name:
+        issues.append(
+            LintIssue(
+                path=skill_md,
+                line=1,
+                message=f"frontmatter 'name' ({name!r}) does not match folder name ({skill_dir_name!r})",
             )
-        else:
-            name = name_val.strip()
-            if not name:
-                issues.append(
-                    LintIssue(path=skill_md, line=1, message="frontmatter missing non-empty 'name'")
+        )
+
+    _, desc_issues = _validate_non_empty_str_field(skill_md, fields, "description")
+    issues.extend(desc_issues)
+    return issues
+
+
+def _validate_rule_frontmatter(rule_path: Path, fields: dict[str, YamlValue]) -> list[LintIssue]:
+    issues: list[LintIssue] = []
+    trigger, trigger_issues = _validate_non_empty_str_field(rule_path, fields, "trigger")
+    issues.extend(trigger_issues)
+    if trigger is not None and trigger not in VALID_RULE_TRIGGERS:
+        allowed = ", ".join(sorted(VALID_RULE_TRIGGERS))
+        issues.append(
+            LintIssue(
+                path=rule_path,
+                line=1,
+                message=f"frontmatter 'trigger' ({trigger!r}) must be one of: {allowed}",
+            )
+        )
+    _, desc_issues = _validate_non_empty_str_field(rule_path, fields, "description")
+    issues.extend(desc_issues)
+    return issues
+
+
+def _validate_relative_markdown_links(
+    file_path: Path,
+    text: str,
+    scope_root: Path,
+    resolved_tracked: set[Path] | None,
+    scope_label: str = "skill directory",
+) -> list[LintIssue]:
+    issues: list[LintIssue] = []
+    for line_no, raw_target in extract_relative_markdown_links(text):
+        if not raw_target:
+            issues.append(LintIssue(path=file_path, line=line_no, message="empty relative Markdown link target"))
+            continue
+        unescaped_target = COMMONMARK_ESCAPE_RE.sub(r"\1", raw_target)
+        clean_target = unquote(unescaped_target.split("#", 1)[0].split("?", 1)[0])
+        if not clean_target:
+            continue
+        resolved = (file_path.parent / clean_target).resolve()
+        if not resolved.is_relative_to(scope_root):
+            issues.append(
+                LintIssue(
+                    path=file_path,
+                    line=line_no,
+                    message=f"relative link escapes {scope_label}: {raw_target}",
                 )
-            elif name != skill_dir_name:
+            )
+        elif not resolved.exists():
+            issues.append(
+                LintIssue(
+                    path=file_path,
+                    line=line_no,
+                    message=f"broken relative link target: {raw_target}",
+                )
+            )
+        elif resolved_tracked is not None:
+            is_tracked_file = resolved.is_file() and resolved in resolved_tracked
+            is_tracked_dir = resolved.is_dir() and any(
+                p.is_relative_to(resolved) for p in resolved_tracked
+            )
+            if not (is_tracked_file or is_tracked_dir):
                 issues.append(
                     LintIssue(
-                        path=skill_md,
-                        line=1,
-                        message=f"frontmatter 'name' ({name!r}) does not match folder name ({skill_dir_name!r})",
+                        path=file_path,
+                        line=line_no,
+                        message=f"broken relative link target: {raw_target}",
                     )
                 )
-
-    if "description" not in fields or fields["description"] is None:
-        issues.append(LintIssue(path=skill_md, line=1, message="frontmatter missing non-empty 'description'"))
-    else:
-        desc_val = fields["description"]
-        if not isinstance(desc_val, str):
-            issues.append(
-                LintIssue(path=skill_md, line=1, message="frontmatter 'description' must be a non-empty string")
-            )
-        elif not desc_val.strip():
-            issues.append(
-                LintIssue(path=skill_md, line=1, message="frontmatter missing non-empty 'description'")
-            )
-
     return issues
 
 
@@ -985,46 +1052,130 @@ def validate_skill_dir(
         issues.extend(check_text_formatting(file_path, text))
 
         if suffix in MARKDOWN_EXTENSIONS:
-            for line_no, raw_target in extract_relative_markdown_links(text):
-                if not raw_target:
-                    issues.append(LintIssue(path=file_path, line=line_no, message="empty relative Markdown link target"))
-                    continue
-                unescaped_target = COMMONMARK_ESCAPE_RE.sub(r"\1", raw_target)
-                clean_target = unquote(unescaped_target.split("#", 1)[0].split("?", 1)[0])
-                if not clean_target:
-                    continue
-                resolved = (file_path.parent / clean_target).resolve()
-                if not resolved.is_relative_to(skill_root):
-                    issues.append(
-                        LintIssue(
-                            path=file_path,
-                            line=line_no,
-                            message=f"relative link escapes skill directory: {raw_target}",
-                        )
-                    )
-                elif not resolved.exists():
-                    issues.append(
-                        LintIssue(
-                            path=file_path,
-                            line=line_no,
-                            message=f"broken relative link target: {raw_target}",
-                        )
-                    )
-                elif resolved_tracked is not None:
-                    is_tracked_file = resolved.is_file() and resolved in resolved_tracked
-                    is_tracked_dir = resolved.is_dir() and any(
-                        p.is_relative_to(resolved) for p in resolved_tracked
-                    )
-                    if not (is_tracked_file or is_tracked_dir):
-                        issues.append(
-                            LintIssue(
-                                path=file_path,
-                                line=line_no,
-                                message=f"broken relative link target: {raw_target}",
-                            )
-                        )
+            issues.extend(_validate_relative_markdown_links(file_path, text, skill_root, resolved_tracked))
 
     return issues
+
+
+def _is_present_and_tracked(path: Path, tracked_files: set[Path] | None) -> bool:
+    return path.is_file() and (tracked_files is None or path in tracked_files)
+
+
+def _validate_markdown_instruction_file(
+    doc_path: Path,
+    repo_root: Path,
+    resolved_tracked: set[Path] | None,
+    *,
+    max_bytes: int | None = None,
+    require_rule_frontmatter: bool = False,
+) -> list[LintIssue]:
+    issues: list[LintIssue] = []
+    raw_bytes = doc_path.read_bytes()
+    if max_bytes is not None and len(raw_bytes) > max_bytes:
+        issues.append(
+            LintIssue(
+                path=doc_path,
+                line=None,
+                message=f"rule file exceeds {max_bytes} byte cap ({len(raw_bytes)} bytes)",
+            )
+        )
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        issues.append(LintIssue(path=doc_path, line=None, message=f"file is not valid UTF-8: {exc}"))
+        return issues
+
+    if require_rule_frontmatter:
+        fields, fm_error = parse_frontmatter(text)
+        if fm_error is not None or fields is None:
+            issues.append(LintIssue(path=doc_path, line=1, message=fm_error or "invalid frontmatter"))
+        else:
+            issues.extend(_validate_rule_frontmatter(doc_path, fields))
+
+    issues.extend(check_text_formatting(doc_path, text))
+    issues.extend(
+        _validate_relative_markdown_links(
+            doc_path,
+            text,
+            repo_root,
+            resolved_tracked,
+            scope_label="repository root",
+        )
+    )
+    return issues
+
+
+def _validate_claude_imports(
+    claude_md: Path,
+    repo_root: Path,
+    resolved_tracked: set[Path] | None,
+) -> list[LintIssue]:
+    issues: list[LintIssue] = []
+    text = claude_md.read_text(encoding="utf-8")
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        stripped = raw_line.strip()
+        if not stripped.startswith("@"):
+            continue
+        target = stripped[1:].strip()
+        if not target:
+            issues.append(LintIssue(path=claude_md, line=line_no, message="empty @import path"))
+            continue
+        resolved = (claude_md.parent / target).resolve()
+        if not resolved.is_relative_to(repo_root):
+            issues.append(
+                LintIssue(path=claude_md, line=line_no, message=f"@import escapes repository root: {target}")
+            )
+        elif not resolved.is_file() or (resolved_tracked is not None and resolved not in resolved_tracked):
+            issues.append(
+                LintIssue(path=claude_md, line=line_no, message=f"broken @import target: {target}")
+            )
+    return issues
+
+
+def _validate_config_templates(repo_dir: Path, tracked_files: set[Path] | None) -> list[LintIssue]:
+    issues: list[LintIssue] = []
+    json_templates = (
+        repo_dir / "dotfiles" / "gemini" / "mcp_config.template.json",
+        repo_dir / "dotfiles" / "gemini" / "settings.json",
+        repo_dir / "dotfiles" / "gemini" / "antigravity-cli" / "settings.json",
+    )
+    for json_path in json_templates:
+        if not _is_present_and_tracked(json_path, tracked_files):
+            continue
+        try:
+            parsed_json = json.loads(json_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            issues.append(LintIssue(path=json_path, line=None, message=f"invalid JSON config: {exc}"))
+            continue
+        if not isinstance(parsed_json, dict):
+            issues.append(LintIssue(path=json_path, line=1, message="JSON config root must be an object"))
+
+    codex_tpl = repo_dir / "dotfiles" / "codex" / "config.template.toml"
+    if _is_present_and_tracked(codex_tpl, tracked_files):
+        try:
+            with codex_tpl.open("rb") as fh:
+                tomllib.load(fh)
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            issues.append(LintIssue(path=codex_tpl, line=None, message=f"invalid TOML config: {exc}"))
+
+    return issues
+
+
+def _discover_markdown_files(
+    directory: Path,
+    tracked_files: set[Path] | None,
+) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    if tracked_files is None:
+        return [
+            p for p in sorted(directory.iterdir()) if p.is_file() and p.suffix.lower() in MARKDOWN_EXTENSIONS
+        ]
+    return [
+        p
+        for p in sorted(tracked_files)
+        if p.parent == directory and p.is_file() and p.suffix.lower() in MARKDOWN_EXTENSIONS
+    ]
 
 
 def _lint_repository_with_count(repo_dir: Path) -> tuple[list[LintIssue], int]:
@@ -1038,12 +1189,53 @@ def _lint_repository_with_count(repo_dir: Path) -> tuple[list[LintIssue], int]:
     if not gemini_tracked or not gemini_rules.is_file():
         issues.append(LintIssue(path=gemini_rules, line=None, message="missing required GEMINI.md"))
     else:
-        try:
-            rules_text = gemini_rules.read_text(encoding="utf-8")
-        except UnicodeDecodeError as exc:
-            issues.append(LintIssue(path=gemini_rules, line=None, message=f"file is not valid UTF-8: {exc}"))
-        else:
-            issues.extend(check_text_formatting(gemini_rules, rules_text))
+        issues.extend(
+            _validate_markdown_instruction_file(
+                gemini_rules,
+                repo_dir,
+                resolved_tracked,
+                max_bytes=MAX_RULE_FILE_BYTES,
+            )
+        )
+
+    agents_md = repo_dir / "AGENTS.md"
+    if _is_present_and_tracked(agents_md, tracked_files):
+        issues.extend(
+            _validate_markdown_instruction_file(
+                agents_md,
+                repo_dir,
+                resolved_tracked,
+                max_bytes=MAX_RULE_FILE_BYTES,
+            )
+        )
+
+    claude_md = repo_dir / "CLAUDE.md"
+    if _is_present_and_tracked(claude_md, tracked_files):
+        issues.extend(_validate_markdown_instruction_file(claude_md, repo_dir, resolved_tracked))
+        if claude_md.read_bytes():
+            try:
+                issues.extend(_validate_claude_imports(claude_md, repo_dir, resolved_tracked))
+            except UnicodeDecodeError:
+                pass
+
+    for rule_path in _discover_markdown_files(
+        repo_dir / "dotfiles" / "gemini" / "antigravity-cli" / "rules",
+        tracked_files,
+    ):
+        issues.extend(
+            _validate_markdown_instruction_file(
+                rule_path,
+                repo_dir,
+                resolved_tracked,
+                max_bytes=MAX_RULE_FILE_BYTES,
+                require_rule_frontmatter=True,
+            )
+        )
+
+    for steering_path in _discover_markdown_files(repo_dir / "dotfiles" / "steering", tracked_files):
+        issues.extend(_validate_markdown_instruction_file(steering_path, repo_dir, resolved_tracked))
+
+    issues.extend(_validate_config_templates(repo_dir, tracked_files))
 
     skills_dir = repo_dir / "dotfiles" / "agent-skills"
     if not skills_dir.is_dir():
