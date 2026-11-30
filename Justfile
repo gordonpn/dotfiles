@@ -2,6 +2,7 @@ test:
     bash tests/mcp-sync.sh
     python3 -m unittest discover -s tests -p "test_*.py" -v
     bash tests/update-skills.sh
+    bash tests/setup-agy-fast.sh
     bash tests/deepseek-analyze.sh
     bash tests/deepseek-review-prompt.sh
     bash dotfiles/agent-skills/delegate-coding-agents/tests/test_delegate.sh
@@ -32,6 +33,8 @@ lint:
         "scripts/deepseek-analyze.sh"
         "scripts/update-skills.sh"
         "tests/update-skills.sh"
+        "scripts/setup-agy-fast.sh"
+        "tests/setup-agy-fast.sh"
         "dotfiles/agent-skills/delegate-coding-agents/scripts/delegate.sh"
         "dotfiles/agent-skills/delegate-coding-agents/scripts/delegate-analyze.sh"
         "dotfiles/agent-skills/delegate-coding-agents/scripts/delegate-implement.sh"
@@ -63,6 +66,9 @@ lint:
 
 setup-codebase-memory:
     bash bin/mcp-sync --codebase-memory-only
+
+setup-agy-fast:
+    bash scripts/setup-agy-fast.sh
 
 update-skills:
     bash scripts/update-skills.sh
