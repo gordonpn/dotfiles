@@ -191,7 +191,7 @@ Treat regeneration as synchronization from GitHub, never the reverse. If GitHub 
 4. Implement the smallest complete solution satisfying acceptance criteria.
 5. Add or update tests and run verification.
 6. Review changes for unintended consequences.
-7. Capture out-of-scope defects, debt, or blockers by creating dedicated GitHub Issues.
+7. Capture out-of-scope defects, debt, or blockers using the discovery and authorization rules in section 6.
 8. Record implementation decisions in `docs/decisions.md` (or an ADR when architectural) within the same PR.
 9. Synchronize GitHub and `NEXT.md` as appropriate.
 
@@ -200,7 +200,7 @@ Do not combine unrelated backlog tasks into one implementation unless explicitly
 ### 6. Keep GitHub Issues Updated
 
 - **When Starting Work:** Mark in progress, respect existing assignee/ownership, reference the issue in branch/PR, and record material scope clarifications.
-- **Discovering Missing Work:** If a finding falls outside current acceptance criteria, search existing issues to avoid duplicates, create a new scoped GitHub Issue (`P0`-`P3`, `<type>(<scope>): <summary>`, lean template) without asking approval during authorized coding work in `gordonpn/*` repos (falling back to `NEXT.md` under `LATER` elsewhere), cross-reference the origin issue/PR, update `NEXT.md` (`LATER` or `NEXT`), and reassess the queue only for a `P0` blocker invalidating current work. Never mutate GitHub during read-only reviews or informational questions.
+- **Discovering Missing Work:** If a finding falls outside current acceptance criteria, search existing issues before opening a scoped GitHub Issue with priority, the lean template, and a link to the origin. Authorized coding work in `gordonpn/*` needs no separate approval; elsewhere, follow the repository's write authorization. If GitHub Issues are used but writes are not authorized, report the finding for someone with permission. Use `NEXT.md` under `LATER` as the tracking fallback only when GitHub Issues are unused. Reassess the queue only for a `P0` blocker invalidating current work. Never mutate GitHub during read-only reviews or informational questions.
 - **When Blocked:** Identify the blocker, update the issue/project status, record a resolution path and prerequisite links, and move to another task only when continued work is authorized.
 - **When Completing Work:** Verify acceptance criteria, run tests/checks, confirm scope, link commits/PRs, and record remaining work. Close issues only when explicitly authorized and after acceptance criteria are verified and the PR is merged (never report an unmerged PR as fully closed). Never claim unexecuted verification.
 
