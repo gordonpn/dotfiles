@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -981,6 +982,45 @@ def prune_managed_skill_symlinks(target_dir: Path, valid_names: set[str], roots:
             existing.unlink()
 
 
+def sync_agy_hooks(cfg: SyncSkillsConfig) -> None:
+    """Register the repository PreToolUse safety guard in Antigravity hooks.json."""
+    guard_script = cfg.repo_dir / "scripts" / "agy_safety_guard.py"
+    if not guard_script.is_file():
+        return
+
+    hooks_path = cfg.gemini_config_dir / "hooks.json"
+    hooks_data: dict[str, object] = {}
+    if os.path.lexists(hooks_path):
+        if hooks_path.is_symlink() or not hooks_path.is_file():
+            print(f"Error: refusing to update non-regular hooks file {hooks_path}", file=sys.stderr)
+            raise SystemExit(1)
+        try:
+            loaded = json.loads(hooks_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            print(f"Error: failed parsing existing Antigravity hooks at {hooks_path}: {exc}", file=sys.stderr)
+            raise SystemExit(1) from exc
+        if not isinstance(loaded, dict):
+            print(f"Error: expected JSON object at {hooks_path}", file=sys.stderr)
+            raise SystemExit(1)
+        hooks_data = cast(dict[str, object], loaded)
+
+    hooks_data["dotfiles-safety-guard"] = {
+        "PreToolUse": [
+            {
+                "matcher": "run_command|mcp_agy-fast_fast_run_checks",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": f"python3 {shlex.quote(str(guard_script))}",
+                        "timeout": 5,
+                    }
+                ],
+            }
+        ]
+    }
+    safe_write_config(hooks_path, json.dumps(hooks_data, indent=2) + "\n")
+
+
 def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
     """Synchronize tracked skills, plugin mirrors, settings, and global instructions."""
     gemini_rules = cfg.repo_dir / "dotfiles" / "gemini" / "GEMINI.md"
@@ -1041,6 +1081,9 @@ def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
         if src_path.is_file():
             link_with_backup(src_path, dest_path, bak_path)
 
+    sync_agy_hooks(cfg)
+
+    link_instructions_file(cfg.gemini_dir / "GEMINI.md", gemini_rules)
     link_instructions_file(cfg.codex_dir / "AGENTS.md", gemini_rules)
 
     if cfg.opencode_enabled:

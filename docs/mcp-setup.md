@@ -332,6 +332,10 @@ runtime build and cache root to share the coordination daemon.
 - **Hook Integration:** Capture hooks are staged in `~/.local/share/ai-memory/hooks/` for automated session lifecycle recording.
 - **Setup & Verification:** `bin/mcp-sync` checks the binary stamp, extracts hooks if missing, and verifies service availability. Run `ai-memory status` or check `curl -fsSL http://127.0.0.1:49374/healthz` for daemon health.
 
+### Antigravity PreToolUse Safety Guard
+
+`scripts/agy_safety_guard.py` is registered under `dotfiles-safety-guard` in `~/.gemini/config/hooks.json` by `bin/mcp-sync` (`sync_skills_and_instructions`) while preserving existing entries such as `ai-memory`. It intercepts `run_command` and `mcp_agy-fast_fast_run_checks` invocations to deny `gh pr merge`, direct commits or pushes to `main`/`master`, unleased `--force` pushes, and catastrophic `rm -rf` targets (`/`, `~`, `$HOME`), and fails safe with `ask` on malformed payloads or unbalanced shell quotes.
+
 ### agy-fast (Antigravity Plugin)
 
 [INK-Q/agy-fast](https://github.com/INK-Q/agy-fast) provides 5 eager local MCP tools (`batch_search`, `apply_edits`, `quick_outline`, `read_slices`, `run_checks`), a `SessionStart` workspace snapshot hook, and routing rules under `rules/AGENTS.md`.
