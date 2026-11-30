@@ -12,6 +12,10 @@ test:
     bash tests/zsh-helpers.sh
     bash tests/codex-plugin-contract.sh
 
+# Run against existing plugin checkouts without installing or updating plugins.
+test-nvim-expand-region:
+    nvim --headless -u NONE -i NONE -l tests/nvim-expand-region.lua
+
 lint:
     #!/usr/bin/env bash
     set -euo pipefail
