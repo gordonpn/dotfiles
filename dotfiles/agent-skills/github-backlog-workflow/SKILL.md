@@ -95,6 +95,10 @@ Follow Conventional Commits for all issue titles:
 - **Issue-to-PR Flow:** Inspect assigned task requirements via GitHub MCP or `gh issue view <id> --json title,body,labels` before proposing logic changes.
 - **Atomic Issue Scope & Lifecycle Protection:** Align issue and PR scopes 1:1. Do not close an issue prematurely before all acceptance criteria are verified; never use auto-closing keywords (`Fixes #<id>`, `Closes #<id>`) if residual tasks or unresolved concerns remain open.
 - **Deterministic Acceptance Criteria Gate:** Refuse implementation and request clarification if an issue lacks deterministic acceptance criteria (`Given/When/Then`) or technical constraints.
+- **PR Acceptance-Criteria & Independent Verification Gate:** Before marking a PR ready for human review:
+  - Map each linked issue acceptance criterion to concrete implementation files and observed verification output.
+  - Treat automated or peer review comments as hypotheses to verify against source code rather than blindly accepting them, and never treat resolving a review thread as proof that its underlying issue is fixed.
+  - Explicitly distinguish passed, failed, skipped, and rate-limited CI checks in the PR verification summary; never report unexecuted checks as passed.
 - **PR Body Convention & Lean Template:** Unless the repository provides its own PR template, structure every PR description with `## Why`, `## Summary`, and `## Verification`. When a repository provides a partial PR template in any GitHub-supported location (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/`, repo root, or `docs/`), keep the repository's template headings and supply whichever of `## Why`, `## Summary`, and `## Verification` are missing without duplicating headings (treat `## Description`, `## Overview`, and `## What` as summary-equivalent to `## Summary`):
 
 ```markdown

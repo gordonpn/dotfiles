@@ -2,6 +2,12 @@
 
 This document records non-obvious engineering and implementation decisions made in Dotfiles, ordered newest first.
 
+## 2026-11-30: Enforce agent rule budgets, PreToolUse safety guard, and lean skill boundaries
+
+- Decision: Extend `scripts/lint_agents.py` to enforce Antigravity's `24,000`-byte per-file rule cap alongside `AGENTS.md`, `CLAUDE.md` `@`-imports, `dotfiles/gemini/antigravity-cli/rules/*.md` frontmatter triggers, `dotfiles/steering/*.md`, and JSON/TOML template syntax; keep `dotfiles/steering/` tracked alongside `GEMINI.md` rather than collapsing them into a single file; enforce critical git/GitHub/filesystem guardrails (`gh pr merge`, commits/pushes to `main`/`master`, unleased `--force` pushes, and catastrophic `rm -rf` paths) deterministically via a local Antigravity `PreToolUse` hook (`scripts/agy_safety_guard.py`) synced into `hooks.json` without adding `PostToolUse` formatters or installing redundant external skill packs (`addyosmani/agent-skills` bulk pack, `alchaincyf/nuwa-skill`).
+- Rationale: Prose rules above Antigravity's 24 KB per-file cap truncate silently and unlinted templates/steering files risk unnoticed breakage, while prose guardrails alone cannot guarantee hard blocks under context pressure (`PreToolUse` catches dangerous shell invocations across `run_command` and `agy-fast_fast` `run_checks` locally in milliseconds without slowing every file edit with `PostToolUse` formatters). Keeping `dotfiles/steering/` preserves Kiro/Claude `@`-import modularity while CI lints both layers consistently.
+- Rejected alternatives: Installing heavyweight external skill packs or persona skills globally (risks Antigravity skill-budget eviction with high overlap against existing `ponytail`, `open-code-review`, and `thinking-model-router`), running `ruff`/`shellcheck` on every `PostToolUse` edit (adds per-step hook latency when `just lint` already gates commits cleanly), or deleting `dotfiles/steering/` without replacing Kiro/Claude import workflows.
+
 ## 2026-11-26: Keep Antigravity ECC cleanup manual
 
 - Decision: Keep `just setup-ecc` Codex-only and leave existing Antigravity installs in place.
