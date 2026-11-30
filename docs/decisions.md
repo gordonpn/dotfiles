@@ -2,6 +2,13 @@
 
 This document records non-obvious engineering and implementation decisions made in Dotfiles, ordered newest first.
 
+## 2026-11-25: Show coding-agent status with Zellij's native tab markers and inbox
+
+- Decision: Keep the stock layout and bind `Alt a` to `ToggleSessionCard` (the inbox) and `Alt Shift a` to `GoToNextAttention` in `dotfiles/zellij.kdl`. Zellij 0.46's tab bar already marks each tab with the status its agent reports.
+- Rationale: Claude Code and other agents report working, blocked, done, idle and error with OSC 7501, but only once the terminal answers their probe, which Zellij does from 0.46. The tab bar then shows a marker per tab and a count of tabs that need you, and the inbox lists them across every running session, so the status comes from the agent itself with no hooks, plugins or extra panes. `keybinds clear-defaults=true` drops Zellij's default `Ctrl o` bindings for both actions, so they need keys of their own.
+- Rejected alternatives: multiplexer-sidebar in every tab (a terminal pane cannot be made unselectable, so `Alt h`/`Alt l` stopped in it, closing a tab's shell left a tab holding only the sidebar, and a stray `q` quit it), zj-radar (its status comes from its own Claude Code plugin hooks in every agent session, installed with `curl | sh`, which puts third-party code in each agent's hook path), and custom hooks that rename tabs (duplicates the native markers and puts agent state in tab names).
+- Known limits: a running session keeps the Zellij server it started on, so a session started on 0.45 or older shows no markers until it is restarted; Zellij 0.45 and older reject the new bindings and with them the whole config.
+
 ## 2026-11-25: Track Brewfile database CLIs, wrangler CLI pairing, and keep Tier-2 MCP defaults enabled for lazy loading
 
 - Decision: Add `libpq` (`psql`) and `redis` (`redis-cli`) to `lists/Brewfile`, document global `wrangler` CLI (`pnpm add -g wrangler`) pairing with the Cloudflare skills (`wrangler`, `workers-best-practices`, `durable-objects`), `libpq`/`redis` pairing with `local-db-cli`, and the Tier-2 CLI-first workflow (`gh`, `docker`, `kubectl`, `wrangler`) in `docs/mcp-setup.md`, and keep Tier-2 MCP servers (`cloudflare`, `docker`, `github`, `kubernetes`) enabled in `dotfiles/gemini/mcp_config.template.json` while keeping them disabled by default in eager profiles (`codex`, `opencode`, `copilot`, and `delegate.sh`).
