@@ -2,6 +2,13 @@
 
 This document records non-obvious engineering and implementation decisions made in Dotfiles, ordered newest first.
 
+## 2026-11-26: Keep Antigravity ECC cleanup manual
+
+- Decision: Keep `just setup-ecc` Codex-only and leave existing Antigravity installs in place.
+- Rationale: The old recipe and an intentional install with the same options produce indistinguishable manifests.
+- Rejected alternatives: Matching more manifest fields cannot establish who initiated the install. Rechecking the manifest still leaves a race before target-wide uninstall.
+- Source: [ECC setup review](https://github.com/gordonpn/dotfiles/pull/166).
+
 ## 2026-11-25: Show coding-agent status with Zellij's native tab markers and inbox
 
 - Decision: Keep the stock layout and bind `Alt a` to `ToggleSessionCard` (the inbox) and `Alt Shift a` to `GoToNextAttention` in `dotfiles/zellij.kdl`. Zellij 0.46's tab bar already marks each tab with the status its agent reports.
