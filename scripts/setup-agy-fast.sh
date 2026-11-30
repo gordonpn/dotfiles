@@ -3,6 +3,13 @@
 
 set -euo pipefail
 
+for arg in "$@"; do
+  if [[ "${arg}" == --link ]]; then
+    printf 'Error: --link is unsupported because setup deletes the source clone.\n' >&2
+    exit 1
+  fi
+done
+
 AGY_FAST_REPO_URL="${AGY_FAST_REPO_URL:-https://github.com/INK-Q/agy-fast.git}"
 AGY_FAST_REF="${AGY_FAST_REF:-v0.3.2}"
 AGY_FAST_COMMIT="${AGY_FAST_COMMIT:-24939e5188485a6110edf5a5e0ca86cfa92cd2cc}"

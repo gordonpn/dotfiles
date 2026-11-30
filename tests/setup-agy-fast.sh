@@ -96,4 +96,18 @@ if PATH="${no_node_bin}" \
 fi
 grep -q 'Node.js >= 20 is required' "${tmp_dir}/nonode.err"
 
+# Link mode must not reach the installer, even after another option.
+: >"${calls_log}"
+if TMPDIR="${work_tmp}" \
+  AGY_FAST_INSTALL_LOG="${calls_log}" \
+  AGY_FAST_REPO_URL="file://${fixture_bare}" \
+  AGY_FAST_REF="v0.3.2" \
+  AGY_FAST_COMMIT="${fixture_sha}" \
+  bash "${script}" --auto-update notify --link >"${tmp_dir}/link.out" 2>"${tmp_dir}/link.err"; then
+  echo 'Expected --link to fail' >&2
+  exit 1
+fi
+grep -q -- '--link is unsupported' "${tmp_dir}/link.err"
+[[ ! -s "${calls_log}" ]]
+
 echo 'setup-agy-fast checks passed'

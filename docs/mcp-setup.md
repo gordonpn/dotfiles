@@ -316,6 +316,7 @@ runtime build and cache root to share the coordination daemon.
 
 - **Reproducible Setup:** Run `just setup-agy-fast` (`scripts/setup-agy-fast.sh`), which shallow-clones `v0.3.2` (verified commit `24939e5188485a6110edf5a5e0ca86cfa92cd2cc`) and installs to `~/.gemini/config/plugins/agy-fast`. Requires Node.js `>= 20` (optional `ripgrep` for faster search).
 - **Shell Alias Integration:** Because it registers as a standard Antigravity plugin, `agy`, `agyc`, and `agyw` automatically load it on new sessions.
+- **Copy-only Setup:** The setup script rejects `--link` because the source clone is temporary.
 - **Diagnostics & Controls:** Run `node ~/.gemini/config/plugins/agy-fast/scripts/install.mjs doctor` for health checks, `config --auto-update notify` (or `off`) to override the default 4-hour background tag updater, `dist/benchmark.mjs analyze --local --split-usage` to benchmark local transcripts offline, or `uninstall` to remove it.
 
 ### cc-thinking-skills (Thinking Model Router)
