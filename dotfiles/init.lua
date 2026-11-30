@@ -42,6 +42,10 @@
 --    <leader>y / <leader>p Yank / paste using system clipboard (*)
 --    <C-j> / <C-k>         Move current line down / up (n, v, i modes)
 --
+--  EXPAND REGION  (vim-expand-region)
+--    +                     Expand visual selection incrementally (n, v)
+--    _                     Shrink visual selection (v)
+--
 --  EXCHANGE  (substitute.nvim)
 --    cx{motion}            Exchange operator — run twice to swap regions
 --    cxx                   Exchange current line
@@ -192,6 +196,15 @@ local plugin_specs = {
     config = function()
       vim.g.matchup_matchparen_offscreen = { method = 'popup' }
     end,
+  },
+
+  -- EXPAND REGION (Incremental text-object visual selection)
+  {
+    "terryma/vim-expand-region",
+    keys = {
+      { "+", "<Plug>(expand_region_expand)", mode = { "n", "v" }, remap = true, desc = "Expand Visual Selection" },
+      { "_", "<Plug>(expand_region_shrink)", mode = "v", remap = true, desc = "Shrink Visual Selection" },
+    },
   },
 
   -- SMART JOIN (Replaces ideajoin)
