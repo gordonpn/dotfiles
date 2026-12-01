@@ -16,7 +16,7 @@
   - **Definition of Done:**
     - Concurrent or non-regular `~/.kube/config` edits are preserved or cleanly aborted without silent data loss.
     - Regression test covering concurrent kubeconfig writes passes in `just test`, and `just lint` passes cleanly.
-  - **Unblocks:** Reliable parallel multi-agent `bin/mcp-sync` runs on hosts with active cluster contexts.
+  - **Unblocks:** Safer kubeconfig updates during parallel `bin/mcp-sync` runs. Coordination of client-config writers remains in [#170](https://github.com/gordonpn/dotfiles/issues/170).
 
 ## NEXT
 
