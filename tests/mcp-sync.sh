@@ -596,8 +596,9 @@ grok_warn_output="$(GROK_MCP_PROFILE=unknown sync_mcp_config 2>&1)"
 [[ "${grok_warn_output}" == *"Warning: Unrecognized GROK_MCP_PROFILE \"unknown\", defaulting to \"minimal\""* ]]
 grep -A 4 -F '[mcp_servers."docker"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'
 
-# Verify GROK_HOME override directs sync to the custom home
+# Verify GROK_HOME override directs sync to the custom home (independent of host grok binary)
 grok_home_override="${HOME}/custom-grok-home"
+mkdir -p "${grok_home_override}"
 env GROK_HOME="${grok_home_override}" HOME="${HOME}" XDG_CONFIG_HOME="${XDG_CONFIG_HOME}" PATH="${PATH}" \
   bash "${REPO_DIR}/bin/mcp-sync" --configs-only >/dev/null
 [[ -f "${grok_home_override}/config.toml" ]]

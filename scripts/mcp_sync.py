@@ -1066,6 +1066,7 @@ def _sync_deduped_client_skill(
         valid_skills.add(skill_name)
         return
 
+    # Leave skill_name out of valid_skills so redundant managed links are pruned while ~/.agents/skills serves it natively.
     dest = client_skills_dir / skill_name
     if os.path.lexists(dest):
         is_managed = dest.is_symlink() and is_managed_link_target(os.readlink(dest), search_dirs)

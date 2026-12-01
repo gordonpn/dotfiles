@@ -61,7 +61,7 @@ dotfiles/ (Public Repository)
 ├── mcp-config.json                  # Hydrated enabled MCP servers (0600)
 └── skills/                          # Symlinked shared skills
 
-~/.grok/ (Grok CLI State, when installed; override via $GROK_HOME)
+~/.grok/ (Grok CLI State; config.toml synced unconditionally, AGENTS.md and skills/ when installed; override via $GROK_HOME)
 ├── AGENTS.md                        # Symlink to dotfiles/gemini/GEMINI.md
 ├── config.toml                      # Hydrated managed MCP tables (0600)
 └── skills/                          # Symlinked non-~/.agents/skills shared skills
