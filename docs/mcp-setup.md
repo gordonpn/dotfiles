@@ -2,11 +2,14 @@
 
 ## Overview
 
-This repository configures Model Context Protocol (MCP) servers, shared skills, and global instructions for terminal AI coding agents (Antigravity `agy` and Codex) on macOS and Linux. `bin/mcp-sync` compiles a single source of truth template (`dotfiles/gemini/mcp_config.template.json`) into client-specific configurations for both agents:
+This repository configures Model Context Protocol (MCP) servers, shared skills, and global instructions for terminal AI coding agents (Antigravity `agy`, Codex, OpenCode, Copilot CLI, and Grok CLI) on macOS and Linux. `bin/mcp-sync` compiles a single source of truth template (`dotfiles/gemini/mcp_config.template.json`) into client-specific configurations for these agents:
 - Antigravity: `~/.gemini/config/mcp_config.json`
 - Codex: `~/.codex/config.toml`
+- OpenCode: `~/.config/opencode/opencode.json`
+- Copilot CLI: `${COPILOT_HOME:-$HOME/.copilot}/mcp-config.json`
+- Grok CLI: `${GROK_HOME:-$HOME/.grok}/config.toml`
 
-It also maintains agent parity by synchronizing global instructions (`dotfiles/gemini/GEMINI.md` to `AGENTS.md`) and custom skills into Codex, Antigravity, and OpenCode discovery paths.
+It also maintains agent parity by synchronizing global instructions (`dotfiles/gemini/GEMINI.md` to `AGENTS.md`) and custom skills into Antigravity, Codex, OpenCode, Copilot, and Grok discovery paths.
 
 The architecture separates version-controlled templates from machine-local configuration and secrets. Because this repository is public, credentials and cluster private keys are kept in the OS Keychain or environment variables and hydrated onto the local machine via `bin/mcp-sync`.
 
@@ -57,6 +60,11 @@ dotfiles/ (Public Repository)
 ├── instructions/global.instructions.md # Symlink to dotfiles/gemini/GEMINI.md
 ├── mcp-config.json                  # Hydrated enabled MCP servers (0600)
 └── skills/                          # Symlinked shared skills
+
+~/.grok/ (Grok CLI State, when installed; override via $GROK_HOME)
+├── AGENTS.md                        # Symlink to dotfiles/gemini/GEMINI.md
+├── config.toml                      # Hydrated managed MCP tables (0600)
+└── skills/                          # Symlinked non-~/.agents/skills shared skills
 
 ~/.local/bin/ (Machine-Local Binaries, Not Committed)
 └── github-mcp-server                # Pinned release binary, installed by mcp-sync
@@ -112,10 +120,10 @@ just update-skills
 3. **Generates SSH Profiles:** Parses [~/.ssh/config](file:///Users/gordonpn/.ssh/config) to generate `~/.gemini/ssh-profiles.json` for all configured hosts.
 4. **Generates Docker Profiles:** Populates `~/.gemini/docker-profiles.json` with `local` as default, plus remote server targets for remote container and Swarm management.
 5. **Synchronizes K3s Cluster:** Checks reachability of `master` over SSH, pulls `/etc/rancher/k3s/k3s.yaml`, updates endpoint to `https://master:6443`, and safely merges context `k3s-master` into `~/.kube/config` via `kubectl config view --flatten` (skipped with `--configs-only`).
-6. **Hydrates MCP Configs:** Renders `dotfiles/gemini/mcp_config.template.json` atomically with `0600` permissions into `~/.gemini/config/mcp_config.json` (all 31 servers, lazy-loaded on demand by Antigravity CLI; `caddy`, `vault`, `discord`, `postman`, and `sonarqube` disabled by default), `~/.codex/config.toml`, `~/.config/opencode/opencode.json` (lean minimal profile by default with 6 core coding, search, and memory servers enabled; 25 heavy, homelab, disabled, and CLI-covered servers defined as disabled while pruning retired entries), and `${COPILOT_HOME:-$HOME/.copilot}/mcp-config.json` (lean minimal profile with only the 6 enabled servers rendered, omitting disabled managed servers because Copilot CLI ignores per-server `disabled` flags). Profiles can be configured via `--codex-profile`/`CODEX_MCP_PROFILE`, `--opencode-profile`/`OPENCODE_MCP_PROFILE`, and `--copilot-profile`/`COPILOT_MCP_PROFILE`. Delegated GitHub Copilot Student runs through `delegate.sh --agent copilot` still restrict tools via `--available-tools`.
-7. **Synchronizes Skills & Instructions:** Links all tracked skills under `dotfiles/agent-skills/` (including `delegate-coding-agents`, `engineering-standards`, `semgrep`, `repomix`, and `local-db-cli`) and the Antigravity auto-delegation rule into their home-directory locations, symlinks `GEMINI.md` across installed harnesses (`~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md`, and `${COPILOT_HOME:-$HOME/.copilot}/instructions/global.instructions.md`), and mirrors shared skills into Antigravity, Codex, OpenCode (skipping redundant links in `~/.config/opencode/skills` for skills present in `~/.agents/skills` to eliminate duplicate OpenCode discovery warnings), and GitHub Copilot (`${COPILOT_HOME:-$HOME/.copilot}/skills`). The tracked sources are `dotfiles/agent-skills/*/` and `dotfiles/gemini/antigravity-cli/rules/auto-delegation.md`.
+6. **Hydrates MCP Configs:** Renders `dotfiles/gemini/mcp_config.template.json` atomically with `0600` permissions into `~/.gemini/config/mcp_config.json` (all 31 servers, lazy-loaded on demand by Antigravity CLI; `caddy`, `vault`, `discord`, `postman`, and `sonarqube` disabled by default), `~/.codex/config.toml`, `~/.config/opencode/opencode.json` (lean minimal profile by default with 6 core coding, search, and memory servers enabled; 25 heavy, homelab, disabled, and CLI-covered servers defined as disabled while pruning retired entries), `${COPILOT_HOME:-$HOME/.copilot}/mcp-config.json` (lean minimal profile with only the 6 enabled servers rendered, omitting disabled managed servers because Copilot CLI ignores per-server `disabled` flags), and `${GROK_HOME:-$HOME/.grok}/config.toml` (lean minimal TOML profile preserving `[cli]` and custom servers). Profiles can be configured via `--codex-profile`/`CODEX_MCP_PROFILE`, `--opencode-profile`/`OPENCODE_MCP_PROFILE`, `--copilot-profile`/`COPILOT_MCP_PROFILE`, and `--grok-profile`/`GROK_MCP_PROFILE`. Delegated GitHub Copilot Student runs through `delegate.sh --agent copilot` still restrict tools via `--available-tools`.
+7. **Synchronizes Skills & Instructions:** Links all tracked skills under `dotfiles/agent-skills/` (including `delegate-coding-agents`, `engineering-standards`, `semgrep`, `repomix`, and `local-db-cli`) and the Antigravity auto-delegation rule into their home-directory locations, symlinks `GEMINI.md` across installed harnesses (`~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md`, `${COPILOT_HOME:-$HOME/.copilot}/instructions/global.instructions.md`, and `${GROK_HOME:-$HOME/.grok}/AGENTS.md`), and mirrors shared skills into Antigravity, Codex, OpenCode, Copilot (`${COPILOT_HOME:-$HOME/.copilot}/skills`), and Grok (`${GROK_HOME:-$HOME/.grok}/skills`). For OpenCode and Grok, both of which natively read `~/.agents/skills`, redundant links for skills already present in `~/.agents/skills` are skipped to prevent duplicate discovery entries. The tracked sources are `dotfiles/agent-skills/*/` and `dotfiles/gemini/antigravity-cli/rules/auto-delegation.md`.
    Antigravity CLI uses Codex-first routing: when the user-installed Antigravity Codex plugin runner (`~/.gemini/config/plugins/codex/scripts/codex-runner.mjs`, exposing `setup`, `review`, `adversarial-review`, `task`, `status`, `result`, and `cancel` with `--write`, `--resume-last`, `--base`, and `--background`) is present, read-only questions, debugging, planning, architecture discussions, reviews, and follow-up continuity default to that plugin; when absent, read-only `plan` runs fall through to `delegate.sh`. Implementation builds default to `delegate.sh` in an isolated Git worktree. On classified Codex provider, quota, rate-limit, or model-availability failures from the plugin, Antigravity invokes `delegate.sh --orchestrator agy --agent opencode` directly (cascading OpenCode free models `opencode/deepseek-v4.1-flash-free` high, `opencode/glm-5.3-flash-free`, `opencode/mimo-v2.6-flash-free`, `opencode/nemotron-3.5-lightning-free` then GitHub Copilot Student `--model auto` without retrying Codex). Codex as orchestrator delegates sequentially across OpenCode free models and GitHub Copilot Student (`--model auto`). OpenCode free models run anonymously without requiring an account or login. Authentication and provider-initialization errors (such as `ProviderInitError` or HTTP 403) are hard stops across all candidates with actionable credential/configuration guidance (`codex login`, `/codex:setup`, `copilot login`, or OpenCode provider configuration). Build runs via `delegate.sh` still proceed even when uncommitted edits exist (warning when uncommitted edits are excluded from the committed `HEAD` snapshot; fallback reviews on dirty checkouts must include the uncommitted diff in `--task` or review the active checkout directly).
-8. **Shell Startup Integration:** `.zshrc_new` runs `_check_mcp_sync` on shell startup to compare source timestamps against target configs, backgrounding `mcp-sync --configs-only` with a 5-minute cooldown on errors.
+8. **Shell Startup Integration:** `.zshrc_new` runs `_check_mcp_sync` on shell startup to compare source timestamps against target configs (including `${GROK_HOME:-$HOME/.grok}/config.toml` when Grok is installed), backgrounding `mcp-sync --configs-only` with a 5-minute cooldown on errors. `.zprofile` prepends `~/.grok/bin` when present, and `.zshrc_new` adds `~/.grok/completions/zsh` to `fpath` alongside the `grk`, `grkn`, and `grkw` helpers.
 9. **Synchronizes Agent Preferences & Status Tools:** Symlinks `dotfiles/gemini/antigravity-cli/settings.json` and `dotfiles/gemini/settings.json` to their respective home directory locations (`~/.gemini/antigravity-cli/settings.json` and `~/.gemini/settings.json`), symlinks `dotfiles/gemini/antigravity-cli/title.sh` to `~/.gemini/antigravity-cli/title.sh`, and links `bin/agy-statusline` to `~/.local/bin/agy-statusline`.
 
 ---
@@ -177,13 +185,14 @@ When additional MCP servers are needed for specific tasks, multiple tiers of ove
    ```
 
 2. **Full Profile via `mcp-sync`:**
-   To enable all configured MCP servers across Codex, OpenCode, or Copilot:
+   To enable all configured MCP servers across Codex, OpenCode, Copilot, or Grok:
    ```bash
    mcp-sync --codex-profile full
    mcp-sync --opencode-profile full
    mcp-sync --copilot-profile full
+   mcp-sync --grok-profile full
    # Or set via environment variables:
-   CODEX_MCP_PROFILE=full OPENCODE_MCP_PROFILE=full COPILOT_MCP_PROFILE=full mcp-sync --configs-only
+   CODEX_MCP_PROFILE=full OPENCODE_MCP_PROFILE=full COPILOT_MCP_PROFILE=full GROK_MCP_PROFILE=full mcp-sync --configs-only
    ```
 
 3. **Custom Server Allowlist:**
@@ -192,10 +201,12 @@ When additional MCP servers are needed for specific tasks, multiple tiers of ove
    mcp-sync --codex-servers "cclsp,docker,github,context7"
    mcp-sync --opencode-servers "cclsp,docker,github,context7"
    mcp-sync --copilot-servers "cclsp,docker,github,context7"
+   mcp-sync --grok-servers "cclsp,docker,github,context7"
    # Or set via environment variables:
    export CODEX_MCP_SERVERS="cclsp,docker,github,context7"
    export OPENCODE_MCP_SERVERS="cclsp,docker,github,context7"
    export COPILOT_MCP_SERVERS="cclsp,docker,github,context7"
+   export GROK_MCP_SERVERS="cclsp,docker,github,context7"
    mcp-sync --configs-only
    ```
 
@@ -215,6 +226,7 @@ When additional MCP servers are needed for specific tasks, multiple tiers of ove
 | **OpenCode (`opencode`)** | `1.19.3` | OpenCode / `opencode/deepseek-v4.1-flash-free` | 6 managed servers (5 in `delegate.sh`) | Eager at startup (`~/.config/opencode/opencode.json`) | Disabled by default (`OPENCODE_EXPERIMENTAL_CODE_MODE=1` enables `tools.$codemode.search` while still starting enabled servers eagerly) | `minimal` (`6` servers, `58` tools; `5` servers in `delegate.sh`) | `--opencode-profile`, `--opencode-servers`, `delegate.sh --mcp-profile` |
 | **DeepSeek Harness (`scripts/deepseek-analyze.sh`)** | via OpenCode `1.19.3` | `opencode/deepseek-v4.1-flash-free` (`high` variant) | 5 managed servers (`OPENCODE_CONFIG` override) | Eager via `delegate.sh --agent opencode` | Unavailable by default | `minimal` (`5` servers, excluding `ai-memory`) | `DELEGATE_MCP_PROFILE`, `OPENCODE_DELEGATE_MCP_PROFILE`, `DELEGATE_MCP_SERVERS` |
 | **GitHub Copilot Student (`copilot`)** | Delegated | Copilot Student (`--model auto`) | Isolated via `--disable-builtin-mcps` / `--disable-mcp-server` (`5` allowed in `delegate.sh`; `6` interactively in `mcp-config.json`) | Eager when enabled (`mcp-config.json` / `.mcp.json` / `.github/mcp.json`); restricted by `--available-tools` in `delegate.sh` | N/A (built-in CLI tools only via `--available-tools` in `delegate.sh`; no MCP web search in delegated runs) | `minimal` (`--mcp-profile`, `COPILOT_DELEGATE_MCP_PROFILE`) + `--available-tools` (`view,grep,glob` / `edit,view,grep,glob`; `--deny-tool=shell`) | Uses built-in CLI tools if MCP/deferred search unavailable; `--agent copilot` (unpinned) falls back to OpenCode free models, otherwise hands back to `agy` or halts under `codex` (auth errors always halt) |
+| **Grok CLI (`grok`)** | `1.0.97` | xAI / configured default | 6 managed servers | Eager at startup (`${GROK_HOME:-~/.grok}/config.toml`) | Native `search_tool` / `use_tool` catalog with `20_000`-byte result cap | `minimal` (`6` servers enabled, 25 defined with `enabled = false`) | `--grok-profile`, `--grok-servers`, `GROK_HOME` |
 
 ### Deferred Tool Search & Code Mode Verification
 

@@ -87,6 +87,9 @@ def verify_configs(require_minimal: bool = False) -> Path:
     )
     copilot_path = copilot_dir / "mcp-config.json"
     copilot: object = json.loads(copilot_path.read_text())
+    grok_dir = Path(os.environ.get("GROK_HOME") or str(home / ".grok"))
+    grok_path = grok_dir / "config.toml"
+    grok: object = tomllib.loads(grok_path.read_text())
     expected: dict[str, object] = {"command": str(executable), "args": []}
     expected_opencode: dict[str, object] = {
         "type": "local",
@@ -104,13 +107,20 @@ def verify_configs(require_minimal: bool = False) -> Path:
     assert server_entry(codex, "mcp_servers") == expected
     assert server_entry(opencode, "mcp") == expected_opencode
     assert server_entry(copilot, "mcpServers") == expected_copilot
+    assert server_entry(grok, "mcp_servers") == expected
 
-    # Verify codebase-memory-mcp is present and enabled in Codex
+    # Verify codebase-memory-mcp is present and enabled in Codex and Grok
     assert isinstance(codex, dict)
     codex_servers: object = codex.get("mcp_servers")
     assert isinstance(codex_servers, dict)
     cbm = codex_servers.get(SERVER_NAME)
     assert isinstance(cbm, dict) and cbm.get("enabled", True), f"{SERVER_NAME} must be enabled in Codex"
+
+    assert isinstance(grok, dict)
+    grok_servers: object = grok.get("mcp_servers")
+    assert isinstance(grok_servers, dict)
+    cbm_grok = grok_servers.get(SERVER_NAME)
+    assert isinstance(cbm_grok, dict) and cbm_grok.get("enabled", True), f"{SERVER_NAME} must be enabled in Grok"
 
     assert isinstance(opencode, dict)
     opencode_servers: object = opencode.get("mcp")
@@ -157,11 +167,22 @@ def verify_configs(require_minimal: bool = False) -> Path:
             f"Unexpected: {sorted(enabled_copilot - EXPECTED_MINIMAL_SERVERS)}"
         )
 
+        enabled_grok: frozenset[str] = frozenset(
+            name
+            for name, entry in grok_servers.items()
+            if isinstance(entry, dict) and entry.get("enabled", True)
+        )
+        assert enabled_grok == EXPECTED_MINIMAL_SERVERS, (
+            f"Grok minimal profile mismatch. Missing: {sorted(EXPECTED_MINIMAL_SERVERS - enabled_grok)}, "
+            f"Unexpected: {sorted(enabled_grok - EXPECTED_MINIMAL_SERVERS)}"
+        )
+
     configs = [
         home / ".gemini/config/mcp_config.json",
         home / ".codex/config.toml",
         opencode_path,
         copilot_path,
+        grok_path,
     ]
 
     for config in configs:

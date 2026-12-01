@@ -1229,6 +1229,178 @@ class TestMcpSyncHelpers(unittest.TestCase):
                 mcp_sync.sync_agy_hooks(cfg)
                 self.assertEqual(warning.getvalue(), "")
 
+    def test_sync_mcp_config_syncs_grok_toml_and_rolls_back_atomically(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cclsp_bin, template, agy_cfg, codex_cfg, codex_tpl, opencode_cfg, copilot_cfg = self._make_sync_fixture(
+                root
+            )
+            template.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "cclsp": {"command": "${CCLSP_BIN}", "args": []},
+                            "fetch": {"command": "uvx", "args": ["mcp-server-fetch"]},
+                            "docker": {"command": "npx", "args": ["-y", "docker-mcp"]},
+                            "vault": {"command": "/bin/vault", "args": [], "disabled": True},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            grok_cfg = root / "grok" / "config.toml"
+            grok_cfg.parent.mkdir(parents=True, exist_ok=True)
+            grok_cfg.write_text(
+                '[cli]\ninstaller = "internal"\n\n[mcp_servers."custom-grok"]\ncommand = "echo"\nargs = ["hi"]\n',
+                encoding="utf-8",
+            )
+
+            with (
+                mock.patch.dict(os.environ, {"HOME": str(root), "CCLSP_BIN": str(cclsp_bin)}, clear=True),
+                redirect_stdout(io.StringIO()) as stdout_buf,
+            ):
+                mcp_sync.sync_mcp_config(
+                    template, agy_cfg, codex_cfg, codex_tpl, opencode_cfg, copilot_cfg, grok_cfg
+                )
+
+            self.assertEqual(stat.S_IMODE(grok_cfg.stat().st_mode), 0o600)
+            grok_data = cast(dict[str, dict[str, object]], tomllib.loads(grok_cfg.read_text(encoding="utf-8")))
+            self.assertEqual(grok_data["cli"], {"installer": "internal"})
+            grok_servers = cast(dict[str, dict[str, object]], grok_data["mcp_servers"])
+            self.assertEqual(grok_servers["custom-grok"]["command"], "echo")
+            self.assertEqual(grok_servers["cclsp"]["command"], str(cclsp_bin))
+            self.assertNotIn("enabled", grok_servers["cclsp"])
+            self.assertIs(grok_servers["docker"]["enabled"], False)
+            self.assertIs(grok_servers["vault"]["enabled"], False)
+            self.assertIn(f"to {grok_cfg} (2 enabled, profile: minimal)", stdout_buf.getvalue())
+
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {"HOME": str(root), "CCLSP_BIN": str(cclsp_bin), "GROK_MCP_PROFILE": "full"},
+                    clear=True,
+                ),
+                redirect_stdout(io.StringIO()),
+            ):
+                mcp_sync.sync_mcp_config(
+                    template, agy_cfg, codex_cfg, codex_tpl, opencode_cfg, copilot_cfg, grok_cfg
+                )
+            grok_full = cast(dict[str, dict[str, dict[str, object]]], tomllib.loads(grok_cfg.read_text(encoding="utf-8")))
+            self.assertNotIn("enabled", grok_full["mcp_servers"]["docker"])
+            self.assertIs(grok_full["mcp_servers"]["vault"]["enabled"], False)
+
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {"HOME": str(root), "CCLSP_BIN": str(cclsp_bin), "GROK_MCP_SERVERS": "fetch"},
+                    clear=True,
+                ),
+                redirect_stdout(io.StringIO()),
+            ):
+                mcp_sync.sync_mcp_config(
+                    template, agy_cfg, codex_cfg, codex_tpl, opencode_cfg, copilot_cfg, grok_cfg
+                )
+            grok_custom = cast(dict[str, dict[str, dict[str, object]]], tomllib.loads(grok_cfg.read_text(encoding="utf-8")))
+            self.assertNotIn("enabled", grok_custom["mcp_servers"]["fetch"])
+            self.assertIs(grok_custom["mcp_servers"]["cclsp"]["enabled"], False)
+
+            # Non-regular grok_cfg directory triggers rollback across earlier targets.
+            agy_before = agy_cfg.read_bytes()
+            bad_grok = root / "bad-grok-dir"
+            bad_grok.mkdir()
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {"HOME": str(root), "CCLSP_BIN": str(cclsp_bin), "GROK_MCP_SERVERS": "docker"},
+                    clear=True,
+                ),
+                redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                mcp_sync.sync_mcp_config(
+                    template, agy_cfg, codex_cfg, codex_tpl, opencode_cfg, copilot_cfg, bad_grok
+                )
+            self.assertEqual(agy_cfg.read_bytes(), agy_before)
+            self.assertEqual(list(root.rglob("*.tmp.*")), [])
+
+    def test_sync_skills_grok_instructions_and_deduplicated_skills(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            (repo / "dotfiles" / "gemini").mkdir(parents=True)
+            gemini_rules = repo / "dotfiles" / "gemini" / "GEMINI.md"
+            gemini_rules.write_text("# Global\n", encoding="utf-8")
+
+            shared_skill = repo / "dotfiles" / "agent-skills" / "shared-skill"
+            shared_skill.mkdir(parents=True)
+            (shared_skill / "SKILL.md").write_text("# Shared\n", encoding="utf-8")
+
+            shared_dir_skill = repo / "dotfiles" / "agent-skills" / "shared-dir-skill"
+            shared_dir_skill.mkdir(parents=True)
+            (shared_dir_skill / "SKILL.md").write_text("# Shared Dir\n", encoding="utf-8")
+
+            home = root / "home"
+            gemini_dir = home / ".gemini"
+            gemini_cfg_dir = gemini_dir / "config"
+            gemini_skill = gemini_cfg_dir / "skills" / "gemini-only-skill"
+            gemini_skill.mkdir(parents=True)
+            (gemini_skill / "SKILL.md").write_text("# Gemini Only\n", encoding="utf-8")
+
+            grok_dir = home / ".grok"
+            (grok_dir / "skills" / "shared-dir-skill").mkdir(parents=True)
+            (grok_dir / "skills" / "shared-dir-skill" / "collision.txt").write_text("collide\n", encoding="utf-8")
+            (grok_dir / "skills" / "stale-grok-skill").symlink_to(home / ".agents" / "skills" / "missing-skill")
+            custom_target = home / "custom-grok-skill"
+            custom_target.mkdir(parents=True)
+            (custom_target / "SKILL.md").write_text("# Custom\n", encoding="utf-8")
+            (grok_dir / "skills" / "custom-grok-skill").symlink_to(custom_target)
+
+            disabled_grok = home / ".grok-disabled"
+            cfg = mcp_sync.SyncSkillsConfig(
+                home=home,
+                repo_dir=repo,
+                gemini_dir=gemini_dir,
+                gemini_config_dir=gemini_cfg_dir,
+                codex_dir=home / ".codex",
+                opencode_dir=home / ".config" / "opencode",
+                copilot_dir=home / ".copilot",
+                local_bin_dir=home / ".local" / "bin",
+                opencode_enabled=False,
+                copilot_enabled=False,
+                grok_dir=disabled_grok,
+                grok_enabled=False,
+            )
+            with redirect_stdout(io.StringIO()):
+                mcp_sync.sync_skills_and_instructions(cfg)
+            self.assertFalse(disabled_grok.exists())
+
+            enabled_cfg = mcp_sync.SyncSkillsConfig(
+                home=home,
+                repo_dir=repo,
+                gemini_dir=gemini_dir,
+                gemini_config_dir=gemini_cfg_dir,
+                codex_dir=home / ".codex",
+                opencode_dir=home / ".config" / "opencode",
+                copilot_dir=home / ".copilot",
+                local_bin_dir=home / ".local" / "bin",
+                opencode_enabled=False,
+                copilot_enabled=False,
+                grok_dir=grok_dir,
+                grok_enabled=True,
+            )
+            with redirect_stdout(io.StringIO()):
+                mcp_sync.sync_skills_and_instructions(enabled_cfg)
+
+            self.assertTrue((grok_dir / "AGENTS.md").is_symlink())
+            self.assertEqual((grok_dir / "AGENTS.md").resolve(), gemini_rules.resolve())
+            self.assertFalse(os.path.lexists(grok_dir / "skills" / "shared-skill"))
+            self.assertTrue((grok_dir / "skills" / "gemini-only-skill").is_symlink())
+            self.assertEqual((grok_dir / "skills" / "gemini-only-skill").resolve(), gemini_skill.resolve())
+            self.assertFalse(os.path.lexists(grok_dir / "skills" / "stale-grok-skill"))
+            self.assertTrue((grok_dir / "skills" / "custom-grok-skill").is_symlink())
+            self.assertEqual((grok_dir / "skills" / "custom-grok-skill").resolve(), custom_target.resolve())
+            self.assertTrue(list((gemini_dir / "skill-backups").glob("grok-shared-dir-skill.bak.*")))
+
 
 if __name__ == "__main__":
     unittest.main()
