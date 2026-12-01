@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeAlias
@@ -110,6 +111,7 @@ EMOJI_EXTRAS: frozenset[int] = frozenset({0x20E3, 0xFE0F})
 URI_SCHEME_RE: re.Pattern[str] = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 QUOTE_PREFIX_RE: re.Pattern[str] = re.compile(r"^(?:[ \t]{0,3}>[ \t]?)*")
 FENCE_RE: re.Pattern[str] = re.compile(r"^((?:[ \t]{0,3}>[ \t]?)*)[ \t]*(`{3,}|~{3,})")
+CLAUDE_IMPORT_RE: re.Pattern[str] = re.compile(r"""(?<!\S)@((?:\\ |[^\s"'])+)""")
 ATX_HEADING_RE: re.Pattern[str] = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t]|$)")
 THEMATIC_BREAK_RE: re.Pattern[str] = re.compile(
     r"^[ \t]{0,3}(?:(\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$"
@@ -608,6 +610,37 @@ def _extract_link_target(raw_inside_parens: str) -> str:
     return trimmed.split()[0]
 
 
+def _mask_fenced_lines(text: str) -> Iterator[str]:
+    fence: str | None = None
+    fence_quote_depth = 0
+    for line in text.splitlines():
+        quote_match = QUOTE_PREFIX_RE.match(line)
+        quote_depth = quote_match.group(0).count(">") if quote_match else 0
+        if quote_depth < fence_quote_depth:
+            fence = None
+            fence_quote_depth = 0
+
+        match = FENCE_RE.match(line)
+        if match:
+            marker = match.group(2)
+            trailing = line[match.end() :]
+            if fence is None and not (marker[0] == "`" and "`" in trailing):
+                fence = marker
+                fence_quote_depth = quote_depth
+            elif (
+                fence is not None
+                and quote_depth == fence_quote_depth
+                and marker.startswith(fence)
+                and not trailing.strip()
+            ):
+                fence = None
+                fence_quote_depth = 0
+                yield ""
+                continue
+
+        yield line if fence is None else ""
+
+
 def extract_relative_markdown_links(text: str) -> list[tuple[int, str]]:
     """Extract relative single-line Markdown link targets outside code blocks and spans.
 
@@ -619,9 +652,6 @@ def extract_relative_markdown_links(text: str) -> list[tuple[int, str]]:
     broken ``[text]()`` links can be reported.
     """
     links: list[tuple[int, str]] = []
-    fence_char: str | None = None
-    fence_len = 0
-    fence_quote_depth = 0
     prev_quote_depth = 0
     paragraph_lines: list[tuple[int, str]] = []
 
@@ -677,47 +707,11 @@ def extract_relative_markdown_links(text: str) -> list[tuple[int, str]]:
             _scan_inline_links(line_no, masked_line)
         paragraph_lines.clear()
 
-    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+    for line_no, raw_line in enumerate(_mask_fenced_lines(text), start=1):
         quote_match = QUOTE_PREFIX_RE.match(raw_line)
         quote_prefix = quote_match.group(0) if quote_match else ""
         line_quote_depth = quote_prefix.count(">")
         content_after_quote = raw_line[len(quote_prefix) :]
-
-        if fence_char is not None and fence_quote_depth > 0 and line_quote_depth < fence_quote_depth:
-            fence_char = None
-            fence_len = 0
-            fence_quote_depth = 0
-            flush_paragraph()
-
-        fence_match = FENCE_RE.match(raw_line)
-        if fence_match:
-            quote_depth = fence_match.group(1).count(">")
-            marker = fence_match.group(2)
-            trailing = raw_line[fence_match.end() :]
-            if fence_char is None:
-                if not (marker[0] == "`" and "`" in trailing):
-                    flush_paragraph()
-                    fence_char = marker[0]
-                    fence_len = len(marker)
-                    fence_quote_depth = quote_depth
-                    prev_quote_depth = line_quote_depth
-                    continue
-            elif (
-                quote_depth == fence_quote_depth
-                and marker[0] == fence_char
-                and len(marker) >= fence_len
-                and trailing.strip() == ""
-            ):
-                fence_char = None
-                fence_len = 0
-                fence_quote_depth = 0
-                flush_paragraph()
-                prev_quote_depth = line_quote_depth
-                continue
-
-        if fence_char is not None:
-            prev_quote_depth = line_quote_depth
-            continue
 
         if not content_after_quote.strip():
             flush_paragraph()
@@ -798,9 +792,6 @@ def _git_tracked_files(repo_dir: Path) -> set[Path] | None:
                 str(repo_dir),
                 "ls-files",
                 "-z",
-                "--",
-                "dotfiles/agent-skills",
-                "dotfiles/gemini/GEMINI.md",
             ],
             capture_output=True,
             check=False,
@@ -809,11 +800,18 @@ def _git_tracked_files(repo_dir: Path) -> set[Path] | None:
         return None
     if proc.returncode != 0:
         return None
-    return {
+    tracked_files = {
         repo_dir / os.fsdecode(raw_entry)
         for raw_entry in proc.stdout.split(b"\x00")
         if raw_entry
     }
+    # A tracked symlink must not bring its untracked destination into lint scope.
+    eligible: set[Path] = set()
+    for path in tracked_files:
+        resolved = Path(os.path.realpath(path))
+        if resolved in tracked_files and not resolved.is_symlink():
+            eligible.add(path)
+    return eligible
 
 
 def _discover_skill_dirs(repo_dir: Path, tracked_files: set[Path] | None) -> list[Path]:
@@ -929,8 +927,13 @@ def _validate_rule_frontmatter(rule_path: Path, fields: dict[str, YamlValue]) ->
                 message=f"frontmatter 'trigger' ({trigger!r}) must be one of: {allowed}",
             )
         )
-    _, desc_issues = _validate_non_empty_str_field(rule_path, fields, "description")
-    issues.extend(desc_issues)
+    if trigger == "model_decision":
+        _, desc_issues = _validate_non_empty_str_field(rule_path, fields, "description")
+        issues.extend(desc_issues)
+    elif trigger == "glob":
+        key = "glob" if "globs" not in fields and "glob" in fields else "globs"
+        _, glob_issues = _validate_non_empty_str_field(rule_path, fields, key)
+        issues.extend(glob_issues)
     return issues
 
 
@@ -1068,6 +1071,7 @@ def _validate_markdown_instruction_file(
     *,
     max_bytes: int | None = None,
     require_rule_frontmatter: bool = False,
+    check_claude_imports: bool = False,
 ) -> list[LintIssue]:
     issues: list[LintIssue] = []
     raw_bytes = doc_path.read_bytes()
@@ -1102,33 +1106,32 @@ def _validate_markdown_instruction_file(
             scope_label="repository root",
         )
     )
+    if check_claude_imports:
+        issues.extend(_validate_claude_imports(doc_path, text, repo_root, resolved_tracked))
     return issues
 
 
 def _validate_claude_imports(
     claude_md: Path,
+    text: str,
     repo_root: Path,
     resolved_tracked: set[Path] | None,
 ) -> list[LintIssue]:
     issues: list[LintIssue] = []
-    text = claude_md.read_text(encoding="utf-8")
-    for line_no, raw_line in enumerate(text.splitlines(), start=1):
-        stripped = raw_line.strip()
-        if not stripped.startswith("@"):
-            continue
-        target = stripped[1:].strip()
-        if not target:
+    for line_no, raw_line in enumerate(_mask_fenced_lines(text), start=1):
+        line = strip_inline_code(raw_line)
+        if line.strip() == "@":
             issues.append(LintIssue(path=claude_md, line=line_no, message="empty @import path"))
-            continue
-        resolved = (claude_md.parent / target).resolve()
-        if not resolved.is_relative_to(repo_root):
-            issues.append(
-                LintIssue(path=claude_md, line=line_no, message=f"@import escapes repository root: {target}")
-            )
-        elif not resolved.is_file() or (resolved_tracked is not None and resolved not in resolved_tracked):
-            issues.append(
-                LintIssue(path=claude_md, line=line_no, message=f"broken @import target: {target}")
-            )
+        for match in CLAUDE_IMPORT_RE.finditer(line):
+            target = match.group(1).replace(r"\ ", " ")
+            resolved = (claude_md.parent / target).resolve()
+            if not resolved.is_relative_to(repo_root):
+                message = f"@import escapes repository root: {target}"
+            elif not resolved.is_file() or (resolved_tracked is not None and resolved not in resolved_tracked):
+                message = f"broken @import target: {target}"
+            else:
+                continue
+            issues.append(LintIssue(path=claude_md, line=line_no, message=message))
     return issues
 
 
@@ -1155,7 +1158,7 @@ def _validate_config_templates(repo_dir: Path, tracked_files: set[Path] | None) 
         try:
             with codex_tpl.open("rb") as fh:
                 tomllib.load(fh)
-        except (OSError, tomllib.TOMLDecodeError) as exc:
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
             issues.append(LintIssue(path=codex_tpl, line=None, message=f"invalid TOML config: {exc}"))
 
     return issues
@@ -1211,12 +1214,9 @@ def _lint_repository_with_count(repo_dir: Path) -> tuple[list[LintIssue], int]:
 
     claude_md = repo_dir / "CLAUDE.md"
     if _is_present_and_tracked(claude_md, tracked_files):
-        issues.extend(_validate_markdown_instruction_file(claude_md, repo_dir, resolved_tracked))
-        if claude_md.read_bytes():
-            try:
-                issues.extend(_validate_claude_imports(claude_md, repo_dir, resolved_tracked))
-            except UnicodeDecodeError:
-                pass
+        issues.extend(
+            _validate_markdown_instruction_file(claude_md, repo_dir, resolved_tracked, check_claude_imports=True)
+        )
 
     for rule_path in _discover_markdown_files(
         repo_dir / "dotfiles" / "gemini" / "antigravity-cli" / "rules",
