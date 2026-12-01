@@ -1004,7 +1004,7 @@ def sync_agy_hooks(cfg: SyncSkillsConfig) -> None:
             raise SystemExit(1)
         hooks_data = cast(dict[str, object], loaded)
 
-    hooks_data["dotfiles-safety-guard"] = {
+    guard_entry = {
         "PreToolUse": [
             {
                 "matcher": "run_command|mcp_agy-fast_fast_run_checks",
@@ -1018,6 +1018,10 @@ def sync_agy_hooks(cfg: SyncSkillsConfig) -> None:
             }
         ]
     }
+    key = "dotfiles-safety-guard"
+    if key in hooks_data and hooks_data[key] != guard_entry:
+        print(f"Warning: replacing the managed {key} entry in {hooks_path}.", file=sys.stderr)
+    hooks_data[key] = guard_entry
     safe_write_config(hooks_path, json.dumps(hooks_data, indent=2) + "\n")
 
 

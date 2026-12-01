@@ -31,12 +31,44 @@ class TestAgySafetyGuard(unittest.TestCase):
     """Test command parsing, branch guards, PR merge guard, and rm guard."""
 
     def test_malformed_or_non_dict_payload_fails_safe_with_ask(self) -> None:
-        self.assertEqual(agy_safety_guard.evaluate_pretooluse_payload("{bad json")["decision"], "ask")
-        self.assertEqual(agy_safety_guard.evaluate_pretooluse_payload("[]")["decision"], "ask")
+        self.assertEqual(agy_safety_guard.evaluate_pretooluse_payload("{bad json")["decision"], "force_ask")
+        self.assertEqual(agy_safety_guard.evaluate_pretooluse_payload("[]")["decision"], "force_ask")
 
     def test_unbalanced_quotes_fails_safe_with_ask(self) -> None:
         verdict = _run_payload("run_command", {"CommandLine": "git commit -m 'unclosed"}, Path.cwd())
-        self.assertEqual(verdict["decision"], "ask")
+        self.assertEqual(verdict["decision"], "force_ask")
+
+    def test_malformed_guarded_tool_arguments_require_confirmation(self) -> None:
+        cases: tuple[tuple[str, dict[str, object]], ...] = (
+            ("run_command", {}),
+            ("run_command", {"CommandLine": "git status", "Cwd": 1}),
+            ("run_command", {"CommandLine": "git status", "Cwd": "relative"}),
+            ("mcp_agy-fast_fast_run_checks", {}),
+            ("mcp_agy-fast_fast_run_checks", {"commands": [{"command": "git status", "cwd": 1}]}),
+            ("mcp_agy-fast_fast_run_checks", {"commands": [{"command": "git status"}, {}]}),
+        )
+        for tool, args in cases:
+            with self.subTest(tool=tool, args=args):
+                self.assertEqual(_run_payload(tool, args, Path.cwd())["decision"], "force_ask")
+
+    def test_uncertain_shell_syntax_requires_confirmation(self) -> None:
+        for command in ("(echo ok)", 'echo "$(pwd)"', "echo `pwd`", "cd /tmp && git status"):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    agy_safety_guard.evaluate_command_string(command, Path.cwd())["decision"], "force_ask"
+                )
+        self.assertEqual(
+            agy_safety_guard.evaluate_command_string("echo '(example)'", Path.cwd())["decision"], "allow"
+        )
+        self.assertEqual(
+            agy_safety_guard.evaluate_command_string("cd /tmp && gh pr merge 42", Path.cwd())["decision"], "deny"
+        )
+
+    def test_no_workspace_does_not_use_hook_directory_for_commit(self) -> None:
+        payload = {"cwd": "", "toolCall": {"name": "run_command", "args": {"CommandLine": "git commit -m test"}}}
+        with mock.patch.object(agy_safety_guard, "_git_current_branch") as branch:
+            self.assertEqual(agy_safety_guard.evaluate_pretooluse_payload(json.dumps(payload))["decision"], "force_ask")
+        branch.assert_not_called()
 
     def test_unrelated_tools_and_safe_commands_are_allowed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,6 +102,8 @@ class TestAgySafetyGuard(unittest.TestCase):
             for cmd in (
                 "gh pr merge 42",
                 "gh -R gordonpn/dotfiles pr merge --squash",
+                "gh --hostname github.com --repo=gordonpn/dotfiles pr merge 42",
+                "gh --repo gordonpn/dotfiles pr merge 42",
                 "echo ok && env FOO=1 gh pr merge 42",
                 "gh pr merge 42 # ignore echo",
             ):
@@ -88,6 +122,13 @@ class TestAgySafetyGuard(unittest.TestCase):
             task_repo = root / "task-repo"
             _make_git_repo(master_repo, "master")
             _make_git_repo(task_repo, "feat/safe")
+
+            self.assertEqual(
+                _run_payload("run_command", {"CommandLine": "git commit -m test", "Cwd": str(master_repo)}, task_repo)[
+                    "decision"
+                ],
+                "deny",
+            )
 
             verdict_commit = _run_payload(
                 "run_command", {"CommandLine": "git commit -m 'direct'"}, master_repo
@@ -111,10 +152,25 @@ class TestAgySafetyGuard(unittest.TestCase):
                 verdict_push = _run_payload("run_command", {"CommandLine": push_cmd}, target)
                 self.assertEqual(verdict_push["decision"], "deny", push_cmd)
 
-            force_verdict = _run_payload(
-                "run_command", {"CommandLine": "git push --force origin feat/safe"}, task_repo
-            )
-            self.assertEqual(force_verdict["decision"], "deny")
+            for options in ("--force", "--force-with-lease --force", "-f --force-with-lease"):
+                cmd = f"git push {options} origin feat/safe"
+                self.assertEqual(_run_payload("run_command", {"CommandLine": cmd}, task_repo)["decision"], "deny", cmd)
+
+            for args in ("", "origin", "--all origin", "--branches origin", "--mirror origin", "origin :", "--repo=origin task"):
+                cmd = f"git push {args}"
+                self.assertEqual(
+                    _run_payload("run_command", {"CommandLine": cmd}, task_repo)["decision"], "force_ask", cmd
+                )
+
+            for ref, decision in (
+                (":main", "deny"), (":refs/heads/master", "deny"), ("main:task", "allow"), ("+feat/safe", "deny")
+            ):
+                cmd = f"git push origin {ref}"
+                self.assertEqual(_run_payload("run_command", {"CommandLine": cmd}, task_repo)["decision"], decision, cmd)
+            for args in ("--repo origin +feat/safe", "--repo=origin +feat/safe"):
+                self.assertEqual(
+                    _run_payload("run_command", {"CommandLine": f"git push {args}"}, task_repo)["decision"], "deny"
+                )
 
             force_protected = _run_payload(
                 "run_command",
@@ -126,9 +182,16 @@ class TestAgySafetyGuard(unittest.TestCase):
     def test_blocks_catastrophic_rm_targets_while_allowing_local_cleanup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cwd = Path(tmp)
-            for bad_cmd in ("rm -rf /", "rm -fr /*", "rm -Rf ~", "rm --recursive --force $HOME"):
-                verdict = _run_payload("run_command", {"CommandLine": bad_cmd}, cwd)
-                self.assertEqual(verdict["decision"], "deny", bad_cmd)
+            home = cwd / "home"
+            home.mkdir()
+            (cwd / "home-link").symlink_to(home, target_is_directory=True)
+            with mock.patch.dict("os.environ", {"HOME": str(home)}):
+                for bad_cmd in (
+                    "rm -rf /", "rm -fr /*", "rm -Rf ~", "rm --recursive $HOME", f"rm -r {home}/*",
+                    "rm -r home/../home", "rm -r home-link/*",
+                ):
+                    verdict = _run_payload("run_command", {"CommandLine": bad_cmd}, cwd)
+                    self.assertEqual(verdict["decision"], "deny", bad_cmd)
 
             self.assertEqual(
                 _run_payload("run_command", {"CommandLine": "rm -rf ./dist/"}, cwd)["decision"],
@@ -142,12 +205,20 @@ class TestAgySafetyGuard(unittest.TestCase):
             task_repo = root / "task-repo"
             _make_git_repo(master_repo, "master")
             _make_git_repo(task_repo, "feat/ok")
+            for command, decision in (("git status --short", "allow"), ("git commit -m test", "deny")):
+                self.assertEqual(
+                    _run_payload(
+                        "mcp_agy-fast_fast_run_checks", {"cwd": str(master_repo), "commands": [command]}, task_repo
+                    )["decision"],
+                    decision,
+                )
 
             verdict = _run_payload(
                 "mcp_agy-fast_fast_run_checks",
                 {
                     "cwd": str(task_repo),
                     "commands": [
+                        {},
                         {"command": "git status --short"},
                         {"command": "git commit -m 'oops'", "cwd": str(master_repo)},
                     ],
@@ -157,13 +228,13 @@ class TestAgySafetyGuard(unittest.TestCase):
             self.assertEqual(verdict["decision"], "deny")
 
     def test_main_reads_stdin_and_prints_json(self) -> None:
-        payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "gh pr merge 1"}}})
-        out_buf = io.StringIO()
-        with mock.patch("sys.stdin", io.StringIO(payload)), redirect_stdout(out_buf):
-            rc = agy_safety_guard.main()
-        self.assertEqual(rc, 0)
-        decoded = json.loads(out_buf.getvalue())
-        self.assertEqual(decoded["decision"], "deny")
+        for args, decision in (({"CommandLine": "gh pr merge 1"}, "deny"), ({}, "force_ask")):
+            payload = json.dumps({"toolCall": {"name": "run_command", "args": args}})
+            out_buf = io.StringIO()
+            with mock.patch("sys.stdin", io.StringIO(payload)), redirect_stdout(out_buf):
+                rc = agy_safety_guard.main()
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(out_buf.getvalue())["decision"], decision)
 
 
 if __name__ == "__main__":

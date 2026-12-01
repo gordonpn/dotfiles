@@ -37,8 +37,12 @@ def _is_env_assignment(token: str) -> bool:
     return all(ch in ENV_ASSIGN_RE_CHARS for ch in name)
 
 
+def _force_ask(reason: str) -> dict[str, str]:
+    return {"decision": "force_ask", "reason": reason}
+
+
 def _split_compound_commands(command: str) -> list[str]:
-    """Split a shell command string on unquoted control operators and newlines."""
+    """Split simple command lists; reject grouping and command substitution."""
     segments: list[str] = []
     current: list[str] = []
     in_single = False
@@ -68,6 +72,9 @@ def _split_compound_commands(command: str) -> list[str]:
             i += 1
             continue
 
+        if ch == "`" or command.startswith("$(", i) or ch == "\x00":
+            raise ValueError("Unsupported shell syntax.")
+
         if in_double:
             if ch == '"':
                 in_double = False
@@ -86,6 +93,9 @@ def _split_compound_commands(command: str) -> list[str]:
             current.append(ch)
             i += 1
             continue
+
+        if ch in "()":
+            raise ValueError("Unsupported shell grouping.")
 
         if ch in (";", "\n", "\r"):
             segment = "".join(current).strip()
@@ -139,8 +149,9 @@ def _git_current_branch(repo_dir: Path) -> str | None:
             capture_output=True,
             text=True,
             check=False,
+            timeout=1,
         )
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
         return None
     if proc.returncode != 0:
         return None
@@ -157,19 +168,11 @@ def _is_protected_ref(ref_name: str) -> bool:
     return False
 
 
-def _push_targets_protected_branch(positionals: Sequence[str], target_dir: Path) -> bool:
-    # `git push` -> positionals=[], `git push origin` -> positionals=['origin']
-    if len(positionals) <= 1:
-        branch = _git_current_branch(target_dir)
-        return branch in PROTECTED_BRANCHES
-
-    for spec in positionals[1:]:
+def _push_targets_protected_branch(refspecs: Sequence[str]) -> bool:
+    for spec in refspecs:
         if ":" in spec:
-            _, dst = spec.split(":", 1)
-            if not dst:
-                # `:branch` deletes remote `branch` or empty dst after `src:` pushes matching name.
-                dst = spec.split(":", 1)[0]
-            if _is_protected_ref(dst):
+            src, dst = spec.split(":", 1)
+            if _is_protected_ref(dst or src):
                 return True
         elif _is_protected_ref(spec):
             return True
@@ -202,7 +205,7 @@ def _check_gh_command(tokens: list[str]) -> dict[str, str] | None:
     return None
 
 
-def _check_git_command(tokens: list[str], effective_cwd: Path) -> dict[str, str] | None:
+def _check_git_command(tokens: list[str], effective_cwd: Path | None) -> dict[str, str] | None:
     idx = 1
     target_dir = effective_cwd
     while idx < len(tokens):
@@ -211,13 +214,16 @@ def _check_git_command(tokens: list[str], effective_cwd: Path) -> dict[str, str]
             idx += 1
             break
         if tok == "-C" and idx + 1 < len(tokens):
-            candidate = Path(tokens[idx + 1])
-            target_dir = candidate if candidate.is_absolute() else (effective_cwd / candidate)
+            if tokens[idx + 1]:
+                candidate = Path(tokens[idx + 1])
+                if candidate.is_absolute() or target_dir is not None:
+                    target_dir = candidate if target_dir is None else target_dir / candidate
             idx += 2
             continue
         if tok.startswith("-C") and len(tok) > 2:
             candidate = Path(tok[2:])
-            target_dir = candidate if candidate.is_absolute() else (effective_cwd / candidate)
+            if candidate.is_absolute() or target_dir is not None:
+                target_dir = candidate if target_dir is None else target_dir / candidate
             idx += 1
             continue
         if tok in GIT_OPTIONS_WITH_VALUE and idx + 1 < len(tokens):
@@ -238,7 +244,9 @@ def _check_git_command(tokens: list[str], effective_cwd: Path) -> dict[str, str]
     rest = tokens[idx + 1 :]
 
     if subcommand == "commit":
-        branch = _git_current_branch(target_dir)
+        branch = _git_current_branch(target_dir) if target_dir is not None else None
+        if branch is None:
+            return _force_ask("Safety guard could not determine the current Git branch.")
         if branch in PROTECTED_BRANCHES:
             return {
                 "decision": "deny",
@@ -251,7 +259,8 @@ def _check_git_command(tokens: list[str], effective_cwd: Path) -> dict[str, str]
 
     if subcommand == "push":
         has_unleased_force = False
-        has_force_with_lease = False
+        bulk_push = False
+        repository_option = False
         positionals: list[str] = []
         p_idx = 0
         after_double_dash = False
@@ -261,14 +270,16 @@ def _check_git_command(tokens: list[str], effective_cwd: Path) -> dict[str, str]
                 after_double_dash = True
                 p_idx += 1
                 continue
+            if not after_double_dash and (arg == "--repo" or arg.startswith("--repo=")):
+                repository_option = True
             if not after_double_dash and arg in GIT_PUSH_OPTIONS_WITH_VALUE and p_idx + 1 < len(rest):
                 p_idx += 2
                 continue
             if not after_double_dash and arg.startswith("-"):
                 if arg == "--force" or arg == "-f":
                     has_unleased_force = True
-                elif arg.startswith("--force-with-lease"):
-                    has_force_with_lease = True
+                elif arg in {"--all", "--branches", "--mirror"}:
+                    bulk_push = True
                 elif not arg.startswith("--") and "f" in arg[1:]:
                     has_unleased_force = True
                 p_idx += 1
@@ -276,31 +287,28 @@ def _check_git_command(tokens: list[str], effective_cwd: Path) -> dict[str, str]
             positionals.append(arg)
             p_idx += 1
 
-        if _push_targets_protected_branch(positionals, target_dir):
-            return {
-                "decision": "deny",
-                "reason": "Branch-Only Commits: never push directly to main or master.",
-            }
-        if has_unleased_force and not has_force_with_lease:
+        refspecs = positionals[1:]
+        candidates = positionals if repository_option else refspecs
+        if has_unleased_force or any(spec.startswith("+") for spec in candidates):
             return {
                 "decision": "deny",
                 "reason": "Force push blocked: use --force-with-lease on non-protected task branches only.",
             }
+        branch = _git_current_branch(target_dir) if not refspecs and target_dir is not None else None
+        if branch in PROTECTED_BRANCHES or _push_targets_protected_branch(candidates):
+            return {
+                "decision": "deny",
+                "reason": "Branch-Only Commits: never push directly to main or master.",
+            }
+        if repository_option or bulk_push or not refspecs or any("*" in spec or spec == ":" for spec in refspecs):
+            return _force_ask("Safety guard cannot determine the push destinations from explicit refspecs.")
         return None
 
     return None
 
 
-def _normalize_rm_target(target: str) -> str:
-    if target == "/":
-        return "/"
-    stripped = target.rstrip("/")
-    return stripped or "/"
-
-
-def _check_rm_command(tokens: list[str]) -> dict[str, str] | None:
+def _check_rm_command(tokens: list[str], effective_cwd: Path | None) -> dict[str, str] | None:
     recursive = False
-    force = False
     targets: list[str] = []
     after_double_dash = False
 
@@ -311,120 +319,143 @@ def _check_rm_command(tokens: list[str]) -> dict[str, str] | None:
         if not after_double_dash and arg.startswith("-"):
             if arg == "--recursive":
                 recursive = True
-            elif arg == "--force":
-                force = True
             elif not arg.startswith("--"):
                 flags = arg[1:]
                 if "r" in flags or "R" in flags:
                     recursive = True
-                if "f" in flags:
-                    force = True
             continue
         targets.append(arg)
 
-    if not (recursive and force):
+    if not recursive:
         return None
 
-    home_resolved = os.path.normpath(os.path.expanduser("~"))
+    pending = None
     for raw_target in targets:
-        normalized = _normalize_rm_target(raw_target)
-        if normalized in RM_PROTECTED_PREFIXES:
+        normalized = raw_target.rstrip("/") or "/"
+        protected = normalized in RM_PROTECTED_PREFIXES
+        if not protected:
+            target = normalized.removesuffix("*") if normalized.endswith("/*") else normalized
+            try:
+                path = Path(target).expanduser()
+                if not path.is_absolute():
+                    if effective_cwd is None:
+                        pending = _force_ask("Safety guard cannot resolve a relative deletion without a working directory.")
+                        continue
+                    path = effective_cwd / path
+                resolved = path.resolve()
+                protected = resolved == Path("/") or resolved == Path.home().resolve()
+            except (OSError, RuntimeError, ValueError):
+                pending = _force_ask("Safety guard could not resolve a recursive deletion target.")
+        if protected:
             return {
                 "decision": "deny",
-                "reason": f"Catastrophic Wipe Guard: refusing rm -rf on protected target '{raw_target}'.",
+                "reason": f"Catastrophic Wipe Guard: refusing recursive removal of protected target '{raw_target}'.",
             }
-        expanded = _normalize_rm_target(os.path.normpath(os.path.expanduser(raw_target)))
-        if expanded in {"/", home_resolved}:
-            return {
-                "decision": "deny",
-                "reason": f"Catastrophic Wipe Guard: refusing rm -rf on protected target '{raw_target}'.",
-            }
-    return None
+    return pending
 
 
-def evaluate_command_string(command: str, effective_cwd: Path) -> dict[str, str]:
+def evaluate_command_string(command: str, effective_cwd: Path | None) -> dict[str, str]:
     """Evaluate one shell command string (possibly compound) against safety guards."""
-    for segment in _split_compound_commands(command):
-        try:
-            raw_tokens = shlex.split(segment, posix=True)
-        except ValueError:
-            return {
-                "decision": "ask",
-                "reason": "Safety guard could not tokenize shell command (unbalanced quotes).",
-            }
+    try:
+        segments = [shlex.split(segment, posix=True) for segment in _split_compound_commands(command)]
+    except ValueError:
+        return _force_ask("Safety guard could not parse shell command.")
+    pending = {"decision": "allow"}
+    cwd_uncertain = False
+    for index, raw_tokens in enumerate(segments):
         tokens = _strip_shell_wrappers(raw_tokens)
         if not tokens:
             continue
         cmd = os.path.basename(tokens[0])
+        if cmd in {"cd", "pushd", "popd"} and index < len(segments) - 1:
+            cwd_uncertain = True
+            pending = _force_ask("Safety guard cannot determine the working directory after a directory change.")
         if cmd == "gh":
             verdict = _check_gh_command(tokens)
         elif cmd == "git":
-            verdict = _check_git_command(tokens, effective_cwd)
+            verdict = _check_git_command(tokens, None if cwd_uncertain else effective_cwd)
         elif cmd == "rm":
-            verdict = _check_rm_command(tokens)
+            verdict = _check_rm_command(tokens, None if cwd_uncertain else effective_cwd)
         else:
             verdict = None
 
         if verdict is not None:
-            return verdict
+            if verdict["decision"] == "deny":
+                return verdict
+            pending = verdict
 
-    return {"decision": "allow"}
+    return pending
+
+
+def _payload_cwd(fields: dict[str, object], key: str, fallback: Path | None) -> Path | None:
+    if key not in fields:
+        return fallback
+    value = fields[key]
+    if not isinstance(value, str) or "\x00" in value or not Path(value).is_absolute():
+        raise ValueError("Expected an absolute working directory.")
+    return Path(value)
+
+
+def _evaluate_tool_command(command: object, cwd: Path | None) -> dict[str, str]:
+    if not isinstance(command, str) or not command.strip() or "\x00" in command:
+        raise ValueError("Expected a nonempty command string.")
+    return evaluate_command_string(command, cwd)
 
 
 def evaluate_pretooluse_payload(raw_payload: str) -> dict[str, str]:
-    """Parse an Antigravity PreToolUse JSON payload and return allow, deny, or ask."""
+    """Return the Antigravity hook decision for a PreToolUse payload."""
     try:
         parsed = json.loads(raw_payload)
-    except (json.JSONDecodeError, ValueError):
-        return {
-            "decision": "ask",
-            "reason": "Safety guard could not parse PreToolUse payload.",
-        }
+    except (ValueError, RecursionError):
+        return _force_ask("Safety guard could not parse PreToolUse payload.")
 
     if not isinstance(parsed, dict):
-        return {
-            "decision": "ask",
-            "reason": "Safety guard could not parse PreToolUse payload.",
-        }
+        return _force_ask("Safety guard could not parse PreToolUse payload.")
 
     payload = cast(dict[str, object], parsed)
     tool_call_obj = payload.get("toolCall")
     if not isinstance(tool_call_obj, dict):
-        return {"decision": "allow"}
+        return _force_ask("Safety guard could not read the proposed tool call.")
 
     tool_call = cast(dict[str, object], tool_call_obj)
     tool_name = tool_call.get("name")
+    if not isinstance(tool_name, str) or not tool_name:
+        return _force_ask("Safety guard could not read the proposed tool name.")
+    if tool_name not in {"run_command", "mcp_agy-fast_fast_run_checks"}:
+        return {"decision": "allow"}
+
     args_obj = tool_call.get("args")
-    args = cast(dict[str, object], args_obj) if isinstance(args_obj, dict) else {}
-    top_cwd_raw = payload.get("cwd")
-    top_cwd = Path(top_cwd_raw) if isinstance(top_cwd_raw, str) and top_cwd_raw else Path.cwd()
+    if not isinstance(args_obj, dict):
+        return _force_ask("Safety guard could not read tool arguments.")
+    args = cast(dict[str, object], args_obj)
+    try:
+        if tool_name == "run_command":
+            top_cwd = None if payload.get("cwd") == "" else _payload_cwd(payload, "cwd", None)
+            return _evaluate_tool_command(args.get("CommandLine"), _payload_cwd(args, "Cwd", top_cwd))
 
-    if tool_name == "run_command":
-        cmd = args.get("CommandLine")
-        if isinstance(cmd, str) and cmd.strip():
-            return evaluate_command_string(cmd, top_cwd)
-        return {"decision": "allow"}
-
-    if tool_name == "mcp_agy-fast_fast_run_checks":
-        args_cwd_raw = args.get("cwd")
-        base_cwd = Path(args_cwd_raw) if isinstance(args_cwd_raw, str) and args_cwd_raw else top_cwd
+        base_cwd = _payload_cwd(args, "cwd", None)
         commands_obj = args.get("commands")
-        if isinstance(commands_obj, list):
-            for entry in commands_obj:
-                if not isinstance(entry, dict):
-                    continue
-                entry_dict = cast(dict[str, object], entry)
-                cmd = entry_dict.get("command")
-                if not isinstance(cmd, str) or not cmd.strip():
-                    continue
-                item_cwd_raw = entry_dict.get("cwd")
-                item_cwd = Path(item_cwd_raw) if isinstance(item_cwd_raw, str) and item_cwd_raw else base_cwd
-                verdict = evaluate_command_string(cmd, item_cwd)
-                if verdict["decision"] != "allow":
-                    return verdict
-        return {"decision": "allow"}
-
-    return {"decision": "allow"}
+        if not isinstance(commands_obj, list):
+            return _force_ask("Expected a commands list.")
+        pending = {"decision": "allow"}
+        for entry in commands_obj:
+            try:
+                if isinstance(entry, str):
+                    verdict = _evaluate_tool_command(entry, base_cwd)
+                elif isinstance(entry, dict):
+                    spec = cast(dict[str, object], entry)
+                    verdict = _evaluate_tool_command(spec.get("command"), _payload_cwd(spec, "cwd", base_cwd))
+                else:
+                    verdict = _force_ask("Expected a command string or object.")
+            except ValueError as exc:
+                verdict = _force_ask(str(exc))
+            if verdict["decision"] == "deny":
+                return verdict
+            if verdict["decision"] == "force_ask":
+                pending = verdict
+        return pending
+    except (OSError, ValueError) as exc:
+        return _force_ask(str(exc))
 
 
 def main() -> int:

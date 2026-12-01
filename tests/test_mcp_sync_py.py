@@ -1219,6 +1219,15 @@ class TestMcpSyncHelpers(unittest.TestCase):
             merged = cast(dict[str, object], json.loads(existing_hooks.read_text(encoding="utf-8")))
             self.assertIn("ai-memory", merged)
             self.assertIn("dotfiles-safety-guard", merged)
+            customized = {**merged, "dotfiles-safety-guard": {"PreToolUse": []}}
+            existing_hooks.write_text(json.dumps(customized), encoding="utf-8")
+            with redirect_stderr(io.StringIO()) as warning:
+                mcp_sync.sync_agy_hooks(cfg)
+                self.assertIn("replacing the managed dotfiles-safety-guard", warning.getvalue())
+            self.assertEqual(json.loads(existing_hooks.read_text(encoding="utf-8")), merged)
+            with redirect_stderr(io.StringIO()) as warning:
+                mcp_sync.sync_agy_hooks(cfg)
+                self.assertEqual(warning.getvalue(), "")
 
 
 if __name__ == "__main__":
