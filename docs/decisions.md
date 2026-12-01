@@ -2,6 +2,13 @@
 
 This document records non-obvious engineering and implementation decisions made in Dotfiles, ordered newest first.
 
+## 2026-11-30: Keep modular agent guidance and propose deterministic guardrails
+
+- Decision: Keep `dotfiles/steering/` tracked alongside `GEMINI.md` rather than collapsing them into a single file. The existing `scripts/lint_agents.py` checks tracked skills and `GEMINI.md`.
+- Proposed: [The rule budget and config lint PR](https://github.com/gordonpn/dotfiles/pull/178) proposes extending lint coverage to the 24 KB per-file rule budget, agent instructions and imports, rule frontmatter, steering files, and JSON/TOML templates. Separately, [the Antigravity safety hook PR](https://github.com/gordonpn/dotfiles/pull/180) proposes a local `PreToolUse` guard for unsafe Git, GitHub, and filesystem commands. Neither the expanded lint coverage nor the hook is implemented in this snapshot.
+- Rationale: Keeping `dotfiles/steering/` preserves modular guidance for Kiro and Claude. Broader lint would catch oversized rules and malformed configuration before sync. Prose guardrails cannot guarantee hard blocks, so the proposed hook would check commands before execution without running a formatter after every edit.
+- Rejected alternatives: Installing heavyweight external skill packs or persona skills globally (risks Antigravity skill-budget eviction with high overlap against existing `ponytail`, `open-code-review`, and `thinking-model-router`), running `ruff`/`shellcheck` on every `PostToolUse` edit (adds per-step hook latency when `just lint` already gates commits cleanly), or deleting `dotfiles/steering/` without replacing Kiro/Claude import workflows.
+
 ## 2026-11-26: Keep Antigravity ECC cleanup manual
 
 - Decision: Keep `just setup-ecc` Codex-only and leave existing Antigravity installs in place.
