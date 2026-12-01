@@ -14,6 +14,7 @@ GEMINI_CONFIG_DIR="${GEMINI_DIR}/config"
 CODEX_DIR="${HOME}/.codex"
 OPENCODE_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/opencode"
 COPILOT_DIR="${COPILOT_DIR:-${COPILOT_HOME:-${HOME}/.copilot}}"
+GROK_DIR="${GROK_HOME:-${HOME}/.grok}"
 KUBE_DIR="${HOME}/.kube"
 LOCAL_BIN_DIR="${HOME}/.local/bin"
 LOCK_DIR="${GEMINI_DIR}/.mcp-sync.lock"
@@ -372,6 +373,7 @@ sync_mcp_config() {
   local codex_config="${CODEX_DIR}/config.toml"
   local opencode_config="${OPENCODE_DIR}/opencode.json"
   local copilot_config="${COPILOT_DIR}/mcp-config.json"
+  local grok_config="${GROK_DIR}/config.toml"
 
   if [[ ! -f "${template_file}" ]]; then
     echo "Error: Template ${template_file} not found." >&2
@@ -487,6 +489,8 @@ sync_mcp_config() {
   export OPENCODE_MCP_SERVERS="${OPENCODE_MCP_SERVERS:-}"
   export COPILOT_MCP_PROFILE="${COPILOT_MCP_PROFILE:-minimal}"
   export COPILOT_MCP_SERVERS="${COPILOT_MCP_SERVERS:-}"
+  export GROK_MCP_PROFILE="${GROK_MCP_PROFILE:-minimal}"
+  export GROK_MCP_SERVERS="${GROK_MCP_SERVERS:-}"
   export PNPM_HOME="${PNPM_HOME:-${HOME}/.local/share/pnpm}"
   export CCLSP_BIN="${CCLSP_BIN:-}"
 
@@ -496,7 +500,8 @@ sync_mcp_config() {
     --codex "${codex_config}" \
     --codex-template "${REPO_DIR}/dotfiles/codex/config.template.toml" \
     --opencode "${opencode_config}" \
-    --copilot "${copilot_config}"
+    --copilot "${copilot_config}" \
+    --grok "${grok_config}"
 }
 
 backup_with_collision_avoidance() {
@@ -511,9 +516,14 @@ copilot_available() {
   command -v copilot >/dev/null 2>&1 || [[ -d "${COPILOT_DIR}" ]]
 }
 
+grok_available() {
+  command -v grok >/dev/null 2>&1 || [[ -d "${GROK_DIR}" ]]
+}
+
 sync_skills_and_instructions() {
   local opencode_enabled="${1:-}"
   local copilot_enabled="${2:-}"
+  local grok_enabled="${3:-}"
   if [[ -z "${opencode_enabled}" ]]; then
     if opencode_available; then
       opencode_enabled=1
@@ -528,6 +538,13 @@ sync_skills_and_instructions() {
       copilot_enabled=0
     fi
   fi
+  if [[ -z "${grok_enabled}" ]]; then
+    if grok_available; then
+      grok_enabled=1
+    else
+      grok_enabled=0
+    fi
+  fi
 
   python3 "${MCP_SYNC_PY}" sync-skills \
     --home "${HOME}" \
@@ -539,7 +556,9 @@ sync_skills_and_instructions() {
     --copilot-dir "${COPILOT_DIR}" \
     --local-bin-dir "${LOCAL_BIN_DIR}" \
     --opencode-enabled "${opencode_enabled}" \
-    --copilot-enabled "${copilot_enabled}"
+    --copilot-enabled "${copilot_enabled}" \
+    --grok-dir "${GROK_DIR}" \
+    --grok-enabled "${grok_enabled}"
 }
 
 main() {
@@ -628,6 +647,30 @@ main() {
         export COPILOT_MCP_SERVERS="$2"
         shift 2
         ;;
+      --grok-profile=*)
+        export GROK_MCP_PROFILE="${1#*=}"
+        shift
+        ;;
+      --grok-profile)
+        if [[ $# -lt 2 || "$2" == --* ]]; then
+          echo "Error: --grok-profile requires a profile argument ('minimal' or 'full')" >&2
+          exit 1
+        fi
+        export GROK_MCP_PROFILE="$2"
+        shift 2
+        ;;
+      --grok-servers=*)
+        export GROK_MCP_SERVERS="${1#*=}"
+        shift
+        ;;
+      --grok-servers)
+        if [[ $# -lt 2 || "$2" == --* ]]; then
+          echo "Error: --grok-servers requires a comma-separated list of servers" >&2
+          exit 1
+        fi
+        export GROK_MCP_SERVERS="$2"
+        shift 2
+        ;;
       -h|--help)
         echo "Usage: mcp-sync [OPTIONS]"
         echo ""
@@ -640,6 +683,8 @@ main() {
         echo "  --opencode-servers <SERVERS>     Comma-separated list of MCP servers to enable in OpenCode"
         echo "  --copilot-profile <PROFILE>      Copilot MCP profile: 'minimal' (default) or 'full'"
         echo "  --copilot-servers <SERVERS>      Comma-separated list of MCP servers to enable in Copilot"
+        echo "  --grok-profile <PROFILE>         Grok MCP profile: 'minimal' (default) or 'full'"
+        echo "  --grok-servers <SERVERS>         Comma-separated list of MCP servers to enable in Grok"
         echo "  -h, --help                       Show this help message and exit"
         exit 0
         ;;
@@ -719,14 +764,18 @@ main() {
   fi
   local opencode_enabled=0
   local copilot_enabled=0
+  local grok_enabled=0
   if opencode_available; then
     opencode_enabled=1
   fi
   if copilot_available; then
     copilot_enabled=1
   fi
+  if grok_available; then
+    grok_enabled=1
+  fi
   sync_mcp_config
-  sync_skills_and_instructions "${opencode_enabled}" "${copilot_enabled}"
+  sync_skills_and_instructions "${opencode_enabled}" "${copilot_enabled}" "${grok_enabled}"
   echo "==> Done. MCP configuration and agent parity ready."
 }
 

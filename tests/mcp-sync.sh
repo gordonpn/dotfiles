@@ -9,6 +9,7 @@ export HOME="${test_tmp_dir}/home"
 export XDG_CONFIG_HOME="${test_tmp_dir}/xdg"
 export PNPM_HOME="${test_tmp_dir}/pnpm"
 export TMPDIR="${test_tmp_dir}"
+unset GROK_HOME
 mkdir -p "$HOME" "$XDG_CONFIG_HOME"
 
 grep -q '^install_codebase_memory_mcp()' "${repo_dir}/bin/mcp-sync"
@@ -160,7 +161,7 @@ cclsp_cmd="$(jq -r '.mcpServers["cclsp"].command' "${TEMPLATE_DIR}/mcp_config.te
 get_secret() { printf ''; }
 gh() { return 1; }
 
-unset CODEX_MCP_PROFILE CODEX_MCP_SERVERS OPENCODE_MCP_PROFILE OPENCODE_MCP_SERVERS CCLSP_BIN
+unset CODEX_MCP_PROFILE CODEX_MCP_SERVERS OPENCODE_MCP_PROFILE OPENCODE_MCP_SERVERS GROK_MCP_PROFILE GROK_MCP_SERVERS CCLSP_BIN
 export PNPM_HOME="${HOME}/.local/share/pnpm"
 mkdir -p "${PNPM_HOME}/bin"
 printf '#!/bin/sh\nexit 0\n' > "${PNPM_HOME}/bin/cclsp"
@@ -528,7 +529,83 @@ env -u COPILOT_DIR COPILOT_HOME="${copilot_home_override}" HOME="${HOME}" XDG_CO
 [[ ! -e "${HOME}/.copilot/mcp-config.json" ]]
 rm -rf "${copilot_home_override}"
 
-unset CODEX_MCP_PROFILE CODEX_MCP_SERVERS OPENCODE_MCP_PROFILE OPENCODE_MCP_SERVERS COPILOT_MCP_PROFILE COPILOT_MCP_SERVERS
+# Grok MCP profile: Preservation, minimal/full/custom profiles, and CLI validation
+mkdir -p "${GROK_DIR}"
+cat >"${GROK_DIR}/config.toml" <<'TOML'
+[cli]
+installer = "internal"
+
+[mcp_servers."custom-grok"]
+command = "echo"
+args = ["custom"]
+TOML
+sync_mcp_config
+grep -qx 'installer = "internal"' "${GROK_DIR}/config.toml"
+grep -F '[mcp_servers."custom-grok"]' "${GROK_DIR}/config.toml"
+grep -F '[mcp_servers."ai-memory"]' "${GROK_DIR}/config.toml"
+grep -A 4 -F '[mcp_servers."docker"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'
+grep -A 4 -F '[mcp_servers."caddy"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'
+grep -A 4 -F '[mcp_servers."vault"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'
+
+GROK_MCP_PROFILE=full sync_mcp_config
+if grep -A 4 -F '[mcp_servers."docker"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'; then
+  echo 'Expected docker to be enabled under GROK_MCP_PROFILE=full' >&2
+  exit 1
+fi
+grep -A 4 -F '[mcp_servers."caddy"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'
+
+GROK_MCP_SERVERS="cclsp,docker" sync_mcp_config
+if grep -A 4 -F '[mcp_servers."docker"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'; then
+  echo 'Expected docker to be enabled under GROK_MCP_SERVERS' >&2
+  exit 1
+fi
+grep -A 4 -F '[mcp_servers."git"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'
+unset GROK_MCP_SERVERS
+
+(main --configs-only --grok-profile full)
+if grep -A 4 -F '[mcp_servers."docker"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'; then
+  echo 'Expected docker to be enabled under --grok-profile full' >&2
+  exit 1
+fi
+
+(main --configs-only --grok-servers=cclsp,docker)
+if grep -A 4 -F '[mcp_servers."docker"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'; then
+  echo 'Expected docker to be enabled under --grok-servers' >&2
+  exit 1
+fi
+grep -A 4 -F '[mcp_servers."git"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'
+
+if (main --configs-only --grok-profile 2>/dev/null); then
+  echo 'Expected missing --grok-profile argument to fail' >&2
+  exit 1
+fi
+if (main --configs-only --grok-profile --configs-only 2>/dev/null); then
+  echo 'Expected swallowed --grok-profile flag to fail' >&2
+  exit 1
+fi
+if (main --configs-only --grok-servers 2>/dev/null); then
+  echo 'Expected missing --grok-servers argument to fail' >&2
+  exit 1
+fi
+if (main --configs-only --grok-servers --configs-only 2>/dev/null); then
+  echo 'Expected swallowed --grok-servers flag to fail' >&2
+  exit 1
+fi
+
+grok_warn_output="$(GROK_MCP_PROFILE=unknown sync_mcp_config 2>&1)"
+[[ "${grok_warn_output}" == *"Warning: Unrecognized GROK_MCP_PROFILE \"unknown\", defaulting to \"minimal\""* ]]
+grep -A 4 -F '[mcp_servers."docker"]' "${GROK_DIR}/config.toml" | grep -qx 'enabled = false'
+
+# Verify GROK_HOME override directs sync to the custom home (independent of host grok binary)
+grok_home_override="${HOME}/custom-grok-home"
+mkdir -p "${grok_home_override}"
+env GROK_HOME="${grok_home_override}" HOME="${HOME}" XDG_CONFIG_HOME="${XDG_CONFIG_HOME}" PATH="${PATH}" \
+  bash "${REPO_DIR}/bin/mcp-sync" --configs-only >/dev/null
+[[ -f "${grok_home_override}/config.toml" ]]
+[[ -L "${grok_home_override}/AGENTS.md" ]]
+rm -rf "${grok_home_override}"
+
+unset CODEX_MCP_PROFILE CODEX_MCP_SERVERS OPENCODE_MCP_PROFILE OPENCODE_MCP_SERVERS COPILOT_MCP_PROFILE COPILOT_MCP_SERVERS GROK_MCP_PROFILE GROK_MCP_SERVERS
 sync_mcp_config
 
 # Fast-path stamp check for ai-memory
@@ -625,6 +702,19 @@ ln -s "${HOME}/external-skill" "${GEMINI_CONFIG_DIR}/skills/user-gemini-skill"
 ln -s "${HOME}/external-missing" "${OPENCODE_DIR}/skills/user-dangling-skill"
 ln -s "${HOME}/external-missing" "${GEMINI_CONFIG_DIR}/skills/user-gemini-dangling-skill"
 
+mkdir -p "${GROK_DIR}/skills/manual-grok-skill"
+touch "${GROK_DIR}/skills/manual-grok-skill/SKILL.md"
+mkdir -p "${GROK_DIR}/skills/gemini-dir-skill"
+printf 'colliding grok skill\n' >"${GROK_DIR}/skills/gemini-dir-skill/collision.txt"
+mkdir -p "${GROK_DIR}/skills/shared-dir-skill"
+printf 'colliding shared grok skill\n' >"${GROK_DIR}/skills/shared-dir-skill/collision.txt"
+rm -f "${GROK_DIR}/AGENTS.md"
+printf 'preexisting grok backup\n' >"${GROK_DIR}/AGENTS.md.bak"
+printf 'old grok instructions\n' >"${GROK_DIR}/AGENTS.md"
+ln -s "${HOME}/.agents/skills/removed-grok-skill" "${GROK_DIR}/skills/stale-grok-skill"
+ln -s "${HOME}/.agents/skills/shared-skill" "${GROK_DIR}/skills/shared-skill"
+ln -s "${HOME}/external-skill" "${GROK_DIR}/skills/user-grok-skill"
+
 sync_skills_and_instructions
 
 [[ -L "${OPENCODE_DIR}/AGENTS.md" ]]
@@ -684,6 +774,31 @@ codex_agent_backups=("${CODEX_DIR}/AGENTS.md.bak."*)
 [[ "$(readlink "${GEMINI_CONFIG_DIR}/skills/shared-skill")" == "${HOME}/.agents/skills/shared-skill" ]]
 [[ "$(readlink "${GEMINI_CONFIG_DIR}/skills/engineering-standards")" == "${HOME}/.agents/skills/engineering-standards" ]]
 [[ "$(readlink "${GEMINI_CONFIG_DIR}/skills/thinking-model-router")" == "${HOME}/.agents/skills/thinking-model-router" ]]
+
+# Grok AGENTS.md, collision backups, deduplicated skills, custom link, and pruning
+[[ -L "${GROK_DIR}/AGENTS.md" ]]
+[[ "$(readlink "${GROK_DIR}/AGENTS.md")" == "${repo_dir}/dotfiles/gemini/GEMINI.md" ]]
+[[ -f "${GROK_DIR}/AGENTS.md.bak" ]]
+[[ "$(<"${GROK_DIR}/AGENTS.md.bak")" == 'preexisting grok backup' ]]
+grok_agent_backups=("${GROK_DIR}/AGENTS.md.bak."*)
+[[ ${#grok_agent_backups[@]} -ge 1 && -f "${grok_agent_backups[0]}" ]]
+[[ "$(<"${grok_agent_backups[0]}")" == 'old grok instructions' ]]
+[[ ! -e "${GROK_DIR}/skills/shared-skill" && ! -L "${GROK_DIR}/skills/shared-skill" ]]
+[[ ! -e "${GROK_DIR}/skills/engineering-standards" && ! -L "${GROK_DIR}/skills/engineering-standards" ]]
+[[ ! -e "${GROK_DIR}/skills/shared-dir-skill" && ! -L "${GROK_DIR}/skills/shared-dir-skill" ]]
+[[ "$(readlink "${GROK_DIR}/skills/gemini-skill")" == "${GEMINI_CONFIG_DIR}/skills/gemini-skill" ]]
+[[ "$(readlink "${GROK_DIR}/skills/gemini-dir-skill")" == "${GEMINI_CONFIG_DIR}/skills/gemini-dir-skill" ]]
+[[ "$(readlink "${GROK_DIR}/skills/incomplete-shared-skill")" == "${GEMINI_CONFIG_DIR}/skills/incomplete-shared-skill" ]]
+[[ -d "${GROK_DIR}/skills/manual-grok-skill" && ! -L "${GROK_DIR}/skills/manual-grok-skill" ]]
+[[ -L "${GROK_DIR}/skills/user-grok-skill" ]]
+[[ "$(readlink "${GROK_DIR}/skills/user-grok-skill")" == "${HOME}/external-skill" ]]
+[[ ! -e "${GROK_DIR}/skills/stale-grok-skill" && ! -L "${GROK_DIR}/skills/stale-grok-skill" ]]
+grok_skill_backups=("${GEMINI_DIR}/skill-backups/grok-gemini-dir-skill.bak."*)
+[[ ${#grok_skill_backups[@]} -ge 1 && -d "${grok_skill_backups[0]}" ]]
+[[ -f "${grok_skill_backups[0]}/collision.txt" ]]
+grok_shared_dir_backups=("${GEMINI_DIR}/skill-backups/grok-shared-dir-skill.bak."*)
+[[ ${#grok_shared_dir_backups[@]} -ge 1 && -d "${grok_shared_dir_backups[0]}" ]]
+[[ -f "${grok_shared_dir_backups[0]}/collision.txt" ]]
 
 # Settings, title, statusline, GEMINI.md, and hooks symlinks/merges
 [[ -L "${GEMINI_DIR}/GEMINI.md" ]]
@@ -789,11 +904,14 @@ rm -f "${user_plugin}"
   export XDG_CONFIG_HOME="${test_tmp_dir}/clean-xdg"
   OPENCODE_DIR="${XDG_CONFIG_HOME}/opencode"
   COPILOT_DIR="${test_tmp_dir}/clean-copilot"
+  GROK_DIR="${test_tmp_dir}/clean-grok"
   opencode_available() { return 1; }
   copilot_available() { return 1; }
+  grok_available() { return 1; }
   sync_skills_and_instructions
   [[ ! -e "${OPENCODE_DIR}" ]]
   [[ ! -e "${COPILOT_DIR}" ]]
+  [[ ! -e "${GROK_DIR}" ]]
   [[ ! -e "${HOME}/.claude" ]]
 )
 
@@ -817,6 +935,7 @@ rm -f "${user_plugin}"
   CODEX_DIR="${clean_home}/.codex"
   OPENCODE_DIR="${test_tmp_dir}/clean-main-xdg/opencode"
   COPILOT_DIR="${test_tmp_dir}/clean-main-copilot"
+  GROK_DIR="${clean_home}/.grok"
   LOCAL_BIN_DIR="${clean_home}/.local/bin"
   LOCK_DIR="${GEMINI_DIR}/.mcp-sync.lock"
   custom_cclsp="${test_tmp_dir}/custom-cclsp"
@@ -826,26 +945,30 @@ rm -f "${user_plugin}"
   HOME="${clean_home}"
   opencode_available() { [[ -d "${OPENCODE_DIR}" ]]; }
   copilot_available() { [[ -d "${COPILOT_DIR}" ]]; }
+  grok_available() { [[ -d "${GROK_DIR}" ]]; }
   if err_out="$(CCLSP_BIN="/nonexistent/cclsp" sync_mcp_config 2>&1)"; then
     echo 'Expected invalid CCLSP_BIN to fail sync_mcp_config' >&2
     exit 1
   fi
   grep -Fq 'Error: CCLSP_BIN is not an executable file' <<<"${err_out}"
-  if err_out="$(CCLSP_BIN="/nonexistent/cclsp" HOME="${clean_home}" XDG_CONFIG_HOME="${test_tmp_dir}/clean-main-xdg" COPILOT_DIR="${COPILOT_DIR}" \
+  if err_out="$(CCLSP_BIN="/nonexistent/cclsp" HOME="${clean_home}" XDG_CONFIG_HOME="${test_tmp_dir}/clean-main-xdg" COPILOT_DIR="${COPILOT_DIR}" GROK_HOME="${GROK_DIR}" \
     bash "${repo_dir}/bin/mcp-sync" --configs-only 2>&1)"; then
     echo 'Expected invalid CCLSP_BIN to fail bin/mcp-sync --configs-only' >&2
     exit 1
   fi
   grep -Fq 'Error: CCLSP_BIN is not an executable file' <<<"${err_out}"
-  [[ ! -e "${OPENCODE_DIR}/opencode.json" && ! -e "${COPILOT_DIR}/mcp-config.json" ]]
+  [[ ! -e "${OPENCODE_DIR}/opencode.json" && ! -e "${COPILOT_DIR}/mcp-config.json" && ! -e "${GROK_DIR}/config.toml" ]]
   CCLSP_BIN="${custom_cclsp}" main --configs-only >/dev/null
   [[ -f "${OPENCODE_DIR}/opencode.json" ]]
   [[ -f "${COPILOT_DIR}/mcp-config.json" ]]
+  [[ -f "${GROK_DIR}/config.toml" ]]
   grep -Fq "\"${custom_cclsp}\"" "${COPILOT_DIR}/mcp-config.json"
   [[ ! -e "${OPENCODE_DIR}/AGENTS.md" && ! -L "${OPENCODE_DIR}/AGENTS.md" ]]
   [[ ! -e "${OPENCODE_DIR}/skills" ]]
   [[ ! -e "${COPILOT_DIR}/instructions/global.instructions.md" && ! -L "${COPILOT_DIR}/instructions/global.instructions.md" ]]
   [[ ! -e "${COPILOT_DIR}/skills" ]]
+  [[ ! -e "${GROK_DIR}/AGENTS.md" && ! -L "${GROK_DIR}/AGENTS.md" ]]
+  [[ ! -e "${GROK_DIR}/skills" ]]
 )
 
 install_codebase_memory_mcp() { echo codebase >>"$calls"; }

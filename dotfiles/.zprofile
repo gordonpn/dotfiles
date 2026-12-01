@@ -32,6 +32,7 @@ export PATH="/usr/local/go/bin:$PATH"
 export PATH="$HOME/go/bin:$PATH"
 export PATH="$HOME/.local/share/nvim/mason/bin:$PATH"
 [[ -d "$HOME/.opencode/bin" ]] && export PATH="$HOME/.opencode/bin:$PATH"
+[[ -d "$HOME/.grok/bin" ]] && export PATH="$HOME/.grok/bin:$PATH"
 
 export PNPM_HOME="$HOME/.local/share/pnpm"
 # Appends both layouts safely; satisfies v11 on Ubuntu and v10 on macOS

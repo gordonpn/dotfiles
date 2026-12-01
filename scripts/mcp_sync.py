@@ -114,6 +114,8 @@ class SyncSkillsConfig:
     local_bin_dir: Path
     opencode_enabled: bool
     copilot_enabled: bool
+    grok_dir: Path | None = None
+    grok_enabled: bool = False
 
 
 @dataclass(frozen=True)
@@ -549,7 +551,7 @@ def render_codex_toml(
     servers: list[ServerSpec],
     allowed_servers: frozenset[str] | None,
 ) -> tuple[str, int]:
-    """Render updated Codex config.toml content and count of enabled servers."""
+    """Render updated managed [mcp_servers.*] TOML tables (Codex and Grok) and enabled count."""
     toml_lines: list[str] = ["\n# === BEGIN MANAGED MCP SERVERS (mcp-sync) ==="]
     enabled_count = 0
 
@@ -782,6 +784,7 @@ def sync_mcp_config(
     codex_template: Path,
     opencode_config: Path,
     copilot_config: Path,
+    grok_config: Path | None = None,
 ) -> None:
     """Hydrate mcp_config template and synchronize all configured MCP clients."""
     # Phase 1: Validate and render all client configs in memory before any disk write.
@@ -843,13 +846,29 @@ def sync_mcp_config(
     new_copilot, copilot_enabled_count = render_copilot_config(copilot_existing, servers, allowed_copilot)
     copilot_content = json.dumps(new_copilot, indent=2) + "\n"
 
-    # Phase 2: Stage all 4 rendered configurations to private 0600 temporary files.
+    # 5. Grok CLI MCP config (~/.grok/config.toml)
+    grok_render: tuple[str, int, str] | None = None
+    if grok_config is not None:
+        grok_existing = grok_config.read_text(encoding="utf-8") if grok_config.is_file() else ""
+        allowed_grok, grok_label = resolve_allowed_servers(
+            "GROK_MCP_PROFILE", "GROK_MCP_SERVERS", DEFAULT_CORE_SERVERS
+        )
+        try:
+            new_grok, grok_enabled_count = render_codex_toml(grok_existing, servers, allowed_grok)
+        except tomllib.TOMLDecodeError as exc:
+            print(f"Error: Rendered Grok TOML for {grok_config} is invalid ({exc}).", file=sys.stderr)
+            raise SystemExit(1) from exc
+        grok_render = (new_grok, grok_enabled_count, grok_label)
+
+    # Phase 2: Stage all rendered configurations to private 0600 temporary files.
     planned_writes: list[tuple[Path, str]] = [
         (antigravity_target, antigravity_content),
         (codex_config, new_codex),
         (opencode_config, opencode_content),
         (copilot_config, copilot_content),
     ]
+    if grok_config is not None and grok_render is not None:
+        planned_writes.append((grok_config, grok_render[0]))
     staged: list[tuple[Path, Path]] = []
     try:
         for target, content in planned_writes:
@@ -880,6 +899,11 @@ def sync_mcp_config(
         f"({opencode_enabled_count} enabled, profile: {opencode_label})"
     )
     print(f"Synchronized {copilot_enabled_count} enabled MCP servers to {copilot_config} (profile: {copilot_label})")
+    if grok_config is not None and grok_render is not None:
+        print(
+            f"Synchronized {len(servers)} MCP servers to {grok_config} "
+            f"({grok_render[1]} enabled, profile: {grok_render[2]})"
+        )
 
 
 def backup_with_collision_avoidance(src: Path, base_dest: Path) -> Path:
@@ -1025,6 +1049,32 @@ def sync_agy_hooks(cfg: SyncSkillsConfig) -> None:
     safe_write_config(hooks_path, json.dumps(hooks_data, indent=2) + "\n")
 
 
+def _sync_deduped_client_skill(
+    *,
+    agents_skills_dir: Path,
+    client_skills_dir: Path,
+    skill_name: str,
+    skill_path: Path,
+    backup_prefix: str,
+    skill_backup_root: Path,
+    search_dirs: tuple[Path, ...],
+    valid_skills: set[str],
+) -> None:
+    """Link skills absent from ~/.agents/skills or back up colliding non-managed entries."""
+    if not (agents_skills_dir / skill_name / "SKILL.md").is_file():
+        link_skill_into(client_skills_dir, skill_name, skill_path, f"{backup_prefix}-{skill_name}", skill_backup_root)
+        valid_skills.add(skill_name)
+        return
+
+    # Leave skill_name out of valid_skills so redundant managed links are pruned while ~/.agents/skills serves it natively.
+    dest = client_skills_dir / skill_name
+    if os.path.lexists(dest):
+        is_managed = dest.is_symlink() and is_managed_link_target(os.readlink(dest), search_dirs)
+        if not is_managed:
+            bak = skill_backup_root / f"{backup_prefix}-{skill_name}.bak.{int(time.time())}"
+            backup_with_collision_avoidance(dest, bak)
+
+
 def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
     """Synchronize tracked skills, plugin mirrors, settings, and global instructions."""
     gemini_rules = cfg.repo_dir / "dotfiles" / "gemini" / "GEMINI.md"
@@ -1103,6 +1153,10 @@ def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
         (cfg.copilot_dir / "skills").mkdir(parents=True, exist_ok=True)
         link_instructions_file(cfg.copilot_dir / "instructions" / "global.instructions.md", gemini_rules)
 
+    if cfg.grok_enabled and cfg.grok_dir is not None:
+        cfg.grok_dir.mkdir(parents=True, exist_ok=True)
+        link_instructions_file(cfg.grok_dir / "AGENTS.md", gemini_rules)
+
     search_dirs: tuple[Path, ...] = (
         agents_skills_dir,
         cfg.gemini_config_dir / "skills",
@@ -1112,9 +1166,12 @@ def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
     codex_skills_dir.mkdir(parents=True, exist_ok=True)
     if cfg.opencode_enabled:
         (cfg.opencode_dir / "skills").mkdir(parents=True, exist_ok=True)
+    if cfg.grok_enabled and cfg.grok_dir is not None:
+        (cfg.grok_dir / "skills").mkdir(parents=True, exist_ok=True)
 
     valid_skills: set[str] = set()
     opencode_valid_skills: set[str] = set()
+    grok_valid_skills: set[str] = set()
 
     for s_dir in search_dirs:
         if not s_dir.is_dir():
@@ -1137,21 +1194,28 @@ def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
                 )
 
             if cfg.opencode_enabled:
-                opencode_skills_dir = cfg.opencode_dir / "skills"
-                if not (agents_skills_dir / skill_name / "SKILL.md").is_file():
-                    link_skill_into(
-                        opencode_skills_dir, skill_name, skill_path, f"opencode-{skill_name}", skill_backup_root
-                    )
-                    opencode_valid_skills.add(skill_name)
-                else:
-                    opencode_dest = opencode_skills_dir / skill_name
-                    if os.path.lexists(opencode_dest):
-                        is_managed = opencode_dest.is_symlink() and is_managed_link_target(
-                            os.readlink(opencode_dest), search_dirs
-                        )
-                        if not is_managed:
-                            bak = skill_backup_root / f"opencode-{skill_name}.bak.{int(time.time())}"
-                            backup_with_collision_avoidance(opencode_dest, bak)
+                _sync_deduped_client_skill(
+                    agents_skills_dir=agents_skills_dir,
+                    client_skills_dir=cfg.opencode_dir / "skills",
+                    skill_name=skill_name,
+                    skill_path=skill_path,
+                    backup_prefix="opencode",
+                    skill_backup_root=skill_backup_root,
+                    search_dirs=search_dirs,
+                    valid_skills=opencode_valid_skills,
+                )
+
+            if cfg.grok_enabled and cfg.grok_dir is not None:
+                _sync_deduped_client_skill(
+                    agents_skills_dir=agents_skills_dir,
+                    client_skills_dir=cfg.grok_dir / "skills",
+                    skill_name=skill_name,
+                    skill_path=skill_path,
+                    backup_prefix="grok",
+                    skill_backup_root=skill_backup_root,
+                    search_dirs=search_dirs,
+                    valid_skills=grok_valid_skills,
+                )
 
             if s_dir == agents_skills_dir:
                 gemini_skills_dir = cfg.gemini_config_dir / "skills"
@@ -1166,6 +1230,8 @@ def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
         prune_managed_skill_symlinks(cfg.opencode_dir / "skills", opencode_valid_skills, search_dirs)
     if cfg.copilot_enabled:
         prune_managed_skill_symlinks(cfg.copilot_dir / "skills", valid_skills, search_dirs)
+    if cfg.grok_enabled and cfg.grok_dir is not None:
+        prune_managed_skill_symlinks(cfg.grok_dir / "skills", grok_valid_skills, search_dirs)
 
     print("Synchronized shared skills and AGENTS.md instructions across agents")
 
@@ -1193,6 +1259,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_mcp.add_argument("--codex-template", required=True, type=Path)
     p_mcp.add_argument("--opencode", required=True, type=Path)
     p_mcp.add_argument("--copilot", required=True, type=Path)
+    p_mcp.add_argument("--grok", default=None, type=Path)
 
     p_bak = sub.add_parser("backup")
     p_bak.add_argument("--src", required=True, type=Path)
@@ -1209,6 +1276,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_skills.add_argument("--local-bin-dir", required=True, type=Path)
     p_skills.add_argument("--opencode-enabled", required=True, type=int, choices=(0, 1))
     p_skills.add_argument("--copilot-enabled", required=True, type=int, choices=(0, 1))
+    p_skills.add_argument("--grok-dir", default=None, type=Path)
+    p_skills.add_argument("--grok-enabled", default=0, type=int, choices=(0, 1))
 
     return parser
 
@@ -1230,6 +1299,7 @@ def main(argv: list[str] | None = None) -> int:
             args.codex_template,
             args.opencode,
             args.copilot,
+            args.grok,
         )
     elif args.subcommand == "backup":
         backup_with_collision_avoidance(args.src, args.base_dest)
@@ -1246,6 +1316,8 @@ def main(argv: list[str] | None = None) -> int:
                 local_bin_dir=args.local_bin_dir,
                 opencode_enabled=bool(args.opencode_enabled),
                 copilot_enabled=bool(args.copilot_enabled),
+                grok_dir=args.grok_dir,
+                grok_enabled=bool(args.grok_enabled),
             )
         )
     return 0

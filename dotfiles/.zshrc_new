@@ -58,6 +58,7 @@ elif [[ -d "/home/linuxbrew/.linuxbrew/share/zsh-completions" ]]; then
 fi
 
 fpath=(~/.zfunc $fpath)
+[[ -d "$HOME/.grok/completions/zsh" ]] && fpath=("$HOME/.grok/completions/zsh" $fpath)
 
 # compinit is owned by mattmc3/zephyr path:plugins/completion, which defers it to
 # a post-.zshrc hook so the prompt draws before paying for it.
@@ -353,6 +354,8 @@ alias cld="claude --allow-dangerously-skip-permissions --continue --dangerously-
 alias cldn="claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --permission-mode=auto"
 alias cdxn='codex --dangerously-bypass-approvals-and-sandbox'
 alias cdx='codex resume --last --dangerously-bypass-approvals-and-sandbox'
+alias grkn='grok --always-approve'
+alias grk='grok --continue --always-approve'
 alias fullreboot='sudo reboot'
 if [[ "$(uname)" == "Darwin" ]]; then
   alias softreboot="osascript -e 'tell app \"System Events\" to restart'"
@@ -416,6 +419,7 @@ _wt_agent() {
 
 agyw() { _wt_agent agy -- --dangerously-skip-permissions "$@" }
 cdxw() { _wt_agent codex -- --dangerously-bypass-approvals-and-sandbox "$@" }
+grkw() { _wt_agent grok -- --always-approve "$@" }
 
 # Synchronize MCP configuration across Antigravity and Codex
 # in the background whenever the template or script is newer than the generated targets.
@@ -424,6 +428,8 @@ _check_mcp_sync() {
   local template="${dotfiles_dir}/dotfiles/gemini/mcp_config.template.json"
   local target="${HOME}/.gemini/config/mcp_config.json"
   local codex_target="${HOME}/.codex/config.toml"
+  local grok_dir="${GROK_HOME:-${HOME}/.grok}"
+  local grok_target="${grok_dir}/config.toml"
   local script="${dotfiles_dir}/bin/mcp-sync"
   local rules="${dotfiles_dir}/dotfiles/gemini/GEMINI.md"
   local ssh_cfg="${HOME}/.ssh/config"
@@ -448,8 +454,13 @@ _check_mcp_sync() {
     fi
   fi
 
+  local -a targets=("${target}" "${codex_target}")
+  if (( $+commands[grok] )) || [[ -d "${grok_dir}" ]]; then
+    targets+=("${grok_target}")
+  fi
+
   local t needs_sync=0
-  for t in "${target}" "${codex_target}"; do
+  for t in "${targets[@]}"; do
     if [[ ! -f "${t}" || "${template}" -nt "${t}" || "${script}" -nt "${t}" || "${rules}" -nt "${t}" || ( -f "${ssh_cfg}" && "${ssh_cfg}" -nt "${t}" ) ]]; then
       needs_sync=1
       break
