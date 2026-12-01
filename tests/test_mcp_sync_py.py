@@ -1502,6 +1502,92 @@ class TestMcpSyncHelpers(unittest.TestCase):
             self.assertEqual(len(backups), 1)
             self.assertEqual(backups[0].read_text(encoding="utf-8"), '{"banner": "always"}\n')
 
+    def test_sync_mcp_config_seeds_templates_for_dangling_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cclsp_bin, template, agy_cfg, codex_cfg, codex_tpl, opencode_cfg, copilot_cfg = self._make_sync_fixture(
+                root
+            )
+            grok_cfg = root / "grok" / "config.toml"
+            opencode_tpl = root / "opencode.template.json"
+            opencode_tpl.write_text(
+                json.dumps({"theme": "flexoki", "logLevel": "ERROR"}),
+                encoding="utf-8",
+            )
+            grok_tpl = root / "grok.template.toml"
+            grok_tpl.write_text('[cli]\ninstaller = "internal"\n\n[ui]\ncompact_mode = true\n', encoding="utf-8")
+            opencode_cfg.parent.mkdir(parents=True)
+            grok_cfg.parent.mkdir(parents=True)
+            os.symlink(opencode_cfg.parent / "missing.json", opencode_cfg)
+            os.symlink(grok_cfg.parent / "missing.toml", grok_cfg)
+
+            with (
+                mock.patch.dict(os.environ, {"HOME": str(root), "CCLSP_BIN": str(cclsp_bin)}, clear=True),
+                redirect_stdout(io.StringIO()),
+            ):
+                mcp_sync.sync_mcp_config(
+                    template,
+                    agy_cfg,
+                    codex_cfg,
+                    codex_tpl,
+                    opencode_cfg,
+                    copilot_cfg,
+                    grok_cfg,
+                    opencode_template=opencode_tpl,
+                    grok_template=grok_tpl,
+                )
+
+            self.assertFalse(opencode_cfg.is_symlink())
+            opencode_seeded = cast(dict[str, object], json.loads(opencode_cfg.read_text(encoding="utf-8")))
+            self.assertEqual(opencode_seeded["theme"], "flexoki")
+            self.assertEqual(opencode_seeded["logLevel"], "ERROR")
+            self.assertIn("cclsp", cast(dict[str, object], opencode_seeded["mcp"]))
+            self.assertFalse(grok_cfg.is_symlink())
+            grok_seeded = cast(dict[str, dict[str, object]], tomllib.loads(grok_cfg.read_text(encoding="utf-8")))
+            self.assertEqual(grok_seeded["cli"], {"installer": "internal"})
+            self.assertEqual(grok_seeded["ui"], {"compact_mode": True})
+            self.assertIn("cclsp", grok_seeded["mcp_servers"])
+
+    def test_sync_skills_copilot_settings_backup_avoids_timestamp_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            (repo / "dotfiles" / "copilot").mkdir(parents=True)
+            copilot_settings = repo / "dotfiles" / "copilot" / "settings.json"
+            copilot_settings.write_text(json.dumps({"banner": "never"}), encoding="utf-8")
+            (repo / "dotfiles" / "gemini").mkdir(parents=True)
+            (repo / "dotfiles" / "gemini" / "GEMINI.md").write_text("# Global\n", encoding="utf-8")
+
+            home = root / "home"
+            copilot_dir = home / ".copilot"
+            copilot_dir.mkdir(parents=True)
+            frozen = 1_700_000_000
+            earlier = copilot_dir / f"settings.json.bak.{frozen}"
+            earlier.write_text("earlier backup\n", encoding="utf-8")
+            (copilot_dir / "settings.json").write_text("user settings\n", encoding="utf-8")
+
+            cfg = mcp_sync.SyncSkillsConfig(
+                home=home,
+                repo_dir=repo,
+                gemini_dir=home / ".gemini",
+                gemini_config_dir=home / ".gemini" / "config",
+                codex_dir=home / ".codex",
+                opencode_dir=home / ".config" / "opencode",
+                copilot_dir=copilot_dir,
+                local_bin_dir=home / ".local" / "bin",
+                opencode_enabled=False,
+                copilot_enabled=True,
+            )
+            with mock.patch("mcp_sync.time.time", return_value=frozen), redirect_stdout(io.StringIO()):
+                mcp_sync.sync_skills_and_instructions(cfg)
+
+            dest = copilot_dir / "settings.json"
+            moved = copilot_dir / f"settings.json.bak.{frozen}.1"
+            self.assertTrue(dest.is_symlink())
+            self.assertEqual(dest.resolve(), copilot_settings.resolve())
+            self.assertEqual(earlier.read_text(encoding="utf-8"), "earlier backup\n")
+            self.assertEqual(moved.read_text(encoding="utf-8"), "user settings\n")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -836,7 +836,8 @@ def sync_mcp_config(
     allowed_opencode, opencode_label = resolve_allowed_servers(
         "OPENCODE_MCP_PROFILE", "OPENCODE_MCP_SERVERS", DEFAULT_CORE_SERVERS
     )
-    if os.path.lexists(opencode_config):
+    # is_file() is false for a dangling symlink, so the template still applies.
+    if opencode_config.is_file():
         opencode_existing = load_json_dict(opencode_config, allow_jsonc=True)
     elif opencode_template is not None and opencode_template.is_file():
         opencode_existing = load_json_dict(opencode_template, allow_jsonc=True)
@@ -859,7 +860,7 @@ def sync_mcp_config(
         grok_existing = ""
         if grok_config.is_file():
             grok_existing = grok_config.read_text(encoding="utf-8")
-        elif not os.path.lexists(grok_config) and grok_template is not None and grok_template.is_file():
+        elif grok_template is not None and grok_template.is_file():
             grok_existing = grok_template.read_text(encoding="utf-8")
         allowed_grok, grok_label = resolve_allowed_servers(
             "GROK_MCP_PROFILE", "GROK_MCP_SERVERS", DEFAULT_CORE_SERVERS
