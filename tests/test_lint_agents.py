@@ -681,6 +681,179 @@ class TestLintAgents(unittest.TestCase):
 
             self.assertEqual(issues, [])
 
+    def test_rule_byte_cap_enforced_across_gemini_agents_and_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            at_cap = "a" * lint_agents.MAX_RULE_FILE_BYTES
+            repo = write_skill_repo(Path(tmp), gemini_md=at_cap)
+            (repo / "AGENTS.md").write_text(at_cap, encoding="utf-8")
+            rules_dir = repo / "dotfiles" / "gemini" / "antigravity-cli" / "rules"
+            rules_dir.mkdir(parents=True)
+            valid_prefix = "---\ntrigger: always_on\ndescription: Valid rule.\n---\n"
+            (rules_dir / "ok.md").write_text(
+                valid_prefix + ("b" * (lint_agents.MAX_RULE_FILE_BYTES - len(valid_prefix))),
+                encoding="utf-8",
+            )
+            self.assertEqual(lint_agents.lint_repository(repo), [])
+
+            (repo / "AGENTS.md").write_text("a" * (lint_agents.MAX_RULE_FILE_BYTES + 1), encoding="utf-8")
+            issues = lint_agents.lint_repository(repo)
+            self.assertEqual(len(issues), 1)
+            self.assertIn("24000 byte cap", issues[0].message)
+
+    def test_claude_imports_and_rule_frontmatter_and_steering_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = write_skill_repo(Path(tmp))
+            (repo / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
+            (repo / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+            rules_dir = repo / "dotfiles" / "gemini" / "antigravity-cli" / "rules"
+            rules_dir.mkdir(parents=True)
+            (rules_dir / "auto.md").write_text(
+                "---\ntrigger: always_on\ndescription: Delegate rules.\n---\n# Auto\n",
+                encoding="utf-8",
+            )
+            steering_dir = repo / "dotfiles" / "steering"
+            steering_dir.mkdir(parents=True)
+            (steering_dir / "clean.md").write_text("# Clean\n", encoding="utf-8")
+
+            self.assertEqual(lint_agents.lint_repository(repo), [])
+
+            (repo / "CLAUDE.md").write_text("@MISSING.md\n", encoding="utf-8")
+            (rules_dir / "auto.md").write_text(
+                "---\ntrigger: invalid_trigger\ndescription: \"\"\n---\n",
+                encoding="utf-8",
+            )
+            (steering_dir / "clean.md").write_text("Bad em dash \u2014 here\n", encoding="utf-8")
+            issues = lint_agents.lint_repository(repo)
+            messages = [issue.message for issue in issues]
+            self.assertTrue(any("broken @import target" in m for m in messages))
+            self.assertTrue(any("must be one of:" in m for m in messages))
+            self.assertTrue(any("em dash" in m for m in messages))
+
+    def test_rule_contract_in_tracked_and_fallback_discovery(self) -> None:
+        cases = {
+            "always": ("always_on", "", None),
+            "manual": ("manual", "", None),
+            "model": ("model_decision", "description: Use this rule.", None),
+            "missing-description": ("model_decision", "", "description"),
+            "plural": ("glob", 'globs: "*.py, **/*.toml"', None),
+            "singular": ("glob", 'glob: "*.py"', None),
+            "missing-selector": ("glob", "", "globs"),
+            "blank-selector": ("glob", 'glob: "  "', "glob"),
+            "list-selector": ("glob", 'globs: ["*.py"]', "globs"),
+            "number-selector": ("glob", "glob: 42", "glob"),
+            "alias-is-not-trigger": ("globs", 'globs: "*.py"', "trigger"),
+        }
+        for tracked in (False, True):
+            with self.subTest(tracked=tracked), tempfile.TemporaryDirectory() as tmp:
+                repo = write_skill_repo(Path(tmp))
+                rules = repo / "dotfiles/gemini/antigravity-cli/rules"
+                rules.mkdir(parents=True)
+                for name, (trigger, field, _) in cases.items():
+                    (rules / f"{name}.md").write_text(
+                        f"---\ntrigger: {trigger}\n{field}\n---\n", encoding="utf-8"
+                    )
+                if tracked:
+                    init_git_repo(repo, ["."])
+                    (rules / "untracked.md").write_text("Missing frontmatter\n", encoding="utf-8")
+
+                issues = lint_agents.lint_repository(repo)
+                self.assertCountEqual(
+                    [issue.path.stem for issue in issues],
+                    [name for name, (_, _, field) in cases.items() if field is not None],
+                )
+                for issue in issues:
+                    self.assertIn(f"'{cases[issue.path.stem][2]}'", issue.message)
+
+    def test_tracked_discovery_checks_instruction_and_config_targets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = write_skill_repo(Path(tmp))
+            files = {
+                "AGENTS.md": "Bad \u2014 dash\n",
+                "CLAUDE.md": "@README.md\n@local.md\n@local-link.md\n",
+                "README.md": "# Tracked import\n",
+                "dotfiles/steering/test.md": "Bad \u2014 dash\n",
+                "dotfiles/gemini/settings.json": "{bad",
+                "dotfiles/gemini/mcp_config.template.json": "{bad",
+                "dotfiles/gemini/antigravity-cli/settings.json": "{bad",
+                "dotfiles/codex/config.template.toml": "[bad",
+            }
+            for name, text in files.items():
+                path = repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            (repo / "local-link.md").symlink_to("local.md")
+            (repo / "unrelated-loop").symlink_to("unrelated-loop")
+            (repo / "dotfiles/steering/local-link.md").symlink_to("local.md")
+            init_git_repo(repo, ["."])
+            (repo / "local.md").write_text("# Untracked import\n", encoding="utf-8")
+            (repo / "dotfiles/steering/local.md").write_text("Bad \u2014 dash\n", encoding="utf-8")
+
+            issues = lint_agents.lint_repository(repo)
+
+            self.assertCountEqual(
+                [issue.path.relative_to(repo.resolve()).as_posix() for issue in issues],
+                [*sorted(files.keys() - {"README.md"}), "CLAUDE.md"],
+            )
+            self.assertEqual(
+                [issue.message for issue in issues if issue.path.name == "CLAUDE.md"],
+                ["broken @import target: local.md", "broken @import target: local-link.md"],
+            )
+
+    def test_claude_imports_in_prose_and_lists_skip_code(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = write_skill_repo(Path(tmp))
+            (repo / "Design Docs").mkdir()
+            (repo / "Design Docs/guide.md").write_text("# Guide\n", encoding="utf-8")
+            (repo / "CLAUDE.md").write_text(
+                "See @Design\\ Docs/guide.md and @missing.md\n"
+                "- Use @missing-list.md as an example, not `@inline.md`\n"
+                "````markdown\n```\n@missing.md\n````\n"
+                "> ~~~\n> @quoted.md\n"
+                "@after.md\n"
+                'Email ops@example.com or quote @"ignored.md".\n',
+                encoding="utf-8",
+            )
+
+            self.assertEqual(
+                [(issue.line, issue.message) for issue in lint_agents.lint_repository(repo)],
+                [
+                    (1, "broken @import target: missing.md"),
+                    (2, "broken @import target: missing-list.md"),
+                    (9, "broken @import target: after.md"),
+                ],
+            )
+
+    def test_invalid_utf8_reports_claude_and_toml_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = write_skill_repo(Path(tmp))
+            claude = repo / "CLAUDE.md"
+            toml = repo / "dotfiles/codex/config.template.toml"
+            toml.parent.mkdir()
+            for path in (claude, toml):
+                path.write_bytes(b"\xff")
+
+            self.assertEqual(
+                [
+                    (issue.path.name, issue.message.split(":", 1)[0])
+                    for issue in lint_agents.lint_repository(repo)
+                ],
+                [("CLAUDE.md", "file is not valid UTF-8"), (toml.name, "invalid TOML config")],
+            )
+
+    def test_config_templates_syntax_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = write_skill_repo(Path(tmp))
+            settings = repo / "dotfiles" / "gemini" / "settings.json"
+            settings.write_text("{bad json", encoding="utf-8")
+            codex_dir = repo / "dotfiles" / "codex"
+            codex_dir.mkdir(parents=True)
+            (codex_dir / "config.template.toml").write_text("[broken\n", encoding="utf-8")
+
+            issues = lint_agents.lint_repository(repo)
+            messages = [issue.message for issue in issues]
+            self.assertTrue(any("invalid JSON config" in m for m in messages))
+            self.assertTrue(any("invalid TOML config" in m for m in messages))
+
 
 if __name__ == "__main__":
     unittest.main()
