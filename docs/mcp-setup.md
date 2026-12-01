@@ -359,7 +359,7 @@ This is an advisory guardrail, not an enforcement sandbox. It only covers matche
 [INK-Q/agy-fast](https://github.com/INK-Q/agy-fast) provides 5 eager local MCP tools (`batch_search`, `apply_edits`, `quick_outline`, `read_slices`, `run_checks`), a `SessionStart` workspace snapshot hook, and routing rules under `rules/AGENTS.md`.
 
 - **Reproducible Setup:** Run `just setup-agy-fast` (`scripts/setup-agy-fast.sh`), which shallow-clones `v0.3.2` (verified commit `24939e5188485a6110edf5a5e0ca86cfa92cd2cc`) and installs to `~/.gemini/config/plugins/agy-fast`. Requires Node.js `>= 20` (optional `ripgrep` for faster search).
-- **Shell Alias Integration:** Because it registers as a standard Antigravity plugin, `agy`, `agyc`, and `agyw` automatically load it on new sessions.
+- **Shell Alias Integration:** Because it registers as a standard Antigravity plugin, `agy`, `agv`, and `agyw` automatically load it on new sessions.
 - **Copy-only Setup:** The setup script rejects `--link` because the source clone is temporary.
 - **Diagnostics & Controls:** Run `node ~/.gemini/config/plugins/agy-fast/scripts/install.mjs doctor` for health checks, `config --auto-update notify` (or `off`) to override the default 4-hour background tag updater, `dist/benchmark.mjs analyze --local --split-usage` to benchmark local transcripts offline, or `uninstall` to remove it.
 
