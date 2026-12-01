@@ -35,8 +35,10 @@
 
 ## BLOCKERS
 
-None currently blocking execution (previously queued `#113`, `#119`, `#121`, `#126`, `#132`, and `#142` have landed and are closed).
+None currently blocking execution.
 
 ## LATER
 
-See [all open GitHub Issues](https://github.com/gordonpn/dotfiles/issues) for `READY` P3 maintenance, test, verification, and migration items (`#67`, `#94`, `#95`, `#103`, `#104`, `#111`, `#112`, `#118`, `#125`, `#128`, `#129`, `#131`, `#148`, `#149`, `#156`, `#162`, `#169`, `#170`, `#171`, `#172`), and `DEFERRED` / investigation items (`#27`, `#39`, `#60`, `#61`, `#66`, `#71-#75`, `#77-#81`, `#89`, `#176`).
+See [all open GitHub Issues](https://github.com/gordonpn/dotfiles/issues) for `READY` P3 maintenance, test, verification, and migration items (`#67`, `#95`, `#103`, `#104`, `#111`, `#112`, `#118`, `#125`, `#128`, `#129`, `#131`, `#148`, `#149`, `#156`, `#162`, `#169`, `#170`, `#171`, `#172`), and `DEFERRED` / investigation items (`#27`, `#39`, `#60`, `#61`, `#66`, `#71-#75`, `#77-#81`, `#89`, `#176`).
+
+[#94](https://github.com/gordonpn/dotfiles/issues/94) is still open even though [PR #160](https://github.com/gordonpn/dotfiles/pull/160) merged the [audit](docs/embedded-languages-audit.md) and lint guard. Reconcile the issue with the landed work before treating it as ready to implement.
