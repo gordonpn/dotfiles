@@ -2,6 +2,13 @@
 
 This document records non-obvious engineering and implementation decisions made in Dotfiles, ordered newest first.
 
+## 2026-12-01: Set minimum verbosity defaults for Antigravity CLI and Codex
+
+- Decision: Track `verbosity: "low"` in `dotfiles/gemini/antigravity-cli/settings.json`, matching `dotfiles/gemini/settings.json`. Track `model_verbosity = "low"`, `model_reasoning_summary = "none"`, and `hide_agent_reasoning = true` in `dotfiles/codex/config.template.toml`, and leave `model_reasoning_effort = "high"`.
+- Rationale: Default sessions printed tool-call traces and reasoning summaries that are not needed for normal terminal coding. Low output verbosity with high reasoning effort keeps the answer short. `none` is a Codex reasoning-summary value, and the installed Codex config that already contains these keys loads (`codex features list` exits 0). The template applies to new Codex configs only. The Antigravity CLI file is symlinked, so the tracked value is what `agy` reads.
+- Rejected alternatives: Hiding reasoning only in the UI while still requesting a model summary, or leaving Antigravity CLI at `high` while Gemini settings stayed `low`.
+- Source: [chore(agents): set minimum verbosity defaults for Antigravity and Codex](https://github.com/gordonpn/dotfiles/pull/188).
+
 ## 2026-11-30: Keep modular agent guidance and propose deterministic guardrails
 
 - Decision: Keep `dotfiles/steering/` tracked alongside `GEMINI.md` rather than collapsing them into a single file. The existing `scripts/lint_agents.py` checks tracked skills and `GEMINI.md`.
