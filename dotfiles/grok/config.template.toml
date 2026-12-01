@@ -1,0 +1,9 @@
+[cli]
+installer = "internal"
+
+[ui]
+show_thinking_blocks = false
+tool_call_density = "compact-all-grouped"
+compact_mode = true
+timestamps = "off"
+prompt_suggestions = false

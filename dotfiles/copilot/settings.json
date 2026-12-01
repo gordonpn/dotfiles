@@ -1,0 +1,26 @@
+{
+  "experimental": true,
+  "disabledSkills": [
+    "customize-cloud-agent"
+  ],
+  "colorMode": "default",
+  "footer": {
+    "showModelEffort": true,
+    "showDirectory": true,
+    "showBranch": true,
+    "showContextWindow": true,
+    "showQuota": true,
+    "showAiUsed": false,
+    "showAgent": true,
+    "showCodeChanges": false,
+    "showUsername": false,
+    "showSandbox": false,
+    "showYolo": true,
+    "showCustom": false
+  },
+  "showReasoning": false,
+  "showToolDurations": false,
+  "showTimestamps": false,
+  "banner": "never",
+  "logLevel": "none"
+}

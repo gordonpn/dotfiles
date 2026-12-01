@@ -26,11 +26,19 @@ dotfiles/ (Public Repository)
 │   └── mcp_sync.py                  # Stdlib Python engine for config, profile, and skill sync
 ├── dotfiles/
 │   ├── cclsp.json                   # LSP server extension mappings
-│   └── gemini/
-│       ├── GEMINI.md                # Source instructions (symlinked to AGENTS.md)
-│       ├── mcp_config.template.json # Sanitized MCP configuration template
-│       ├── docker-profiles.template.json
-│       └── ssh-profiles.template.json
+│   ├── codex/
+│   │   └── config.template.toml     # Seeded to ~/.codex/config.toml when absent
+│   ├── copilot/
+│   │   └── settings.json            # Symlinked to ~/.copilot/settings.json
+│   ├── gemini/
+│   │   ├── GEMINI.md                # Source instructions (symlinked to AGENTS.md)
+│   │   ├── mcp_config.template.json # Sanitized MCP configuration template
+│   │   ├── docker-profiles.template.json
+│   │   └── ssh-profiles.template.json
+│   ├── grok/
+│   │   └── config.template.toml     # Seeded to ~/.grok/config.toml when absent
+│   └── opencode/
+│       └── opencode.template.json   # Seeded to ~/.config/opencode/opencode.json when absent
 └── docs/
     └── mcp-setup.md                 # Architecture documentation
 
@@ -59,11 +67,12 @@ dotfiles/ (Public Repository)
 ~/.copilot/ (GitHub Copilot State, when installed)
 ├── instructions/global.instructions.md # Symlink to dotfiles/gemini/GEMINI.md
 ├── mcp-config.json                  # Hydrated enabled MCP servers (0600)
+├── settings.json                    # Symlink to dotfiles/copilot/settings.json
 └── skills/                          # Symlinked shared skills
 
 ~/.grok/ (Grok CLI State; config.toml synced unconditionally, AGENTS.md and skills/ when installed; override via $GROK_HOME)
 ├── AGENTS.md                        # Symlink to dotfiles/gemini/GEMINI.md
-├── config.toml                      # Hydrated managed MCP tables (0600)
+├── config.toml                      # Hydrated managed MCP tables (0600; seeded from config.template.toml)
 └── skills/                          # Symlinked non-~/.agents/skills shared skills
 
 ~/.local/bin/ (Machine-Local Binaries, Not Committed)

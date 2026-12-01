@@ -1401,6 +1401,107 @@ class TestMcpSyncHelpers(unittest.TestCase):
             self.assertEqual((grok_dir / "skills" / "custom-grok-skill").resolve(), custom_target.resolve())
             self.assertTrue(list((gemini_dir / "skill-backups").glob("grok-shared-dir-skill.bak.*")))
 
+    def test_sync_mcp_config_seeds_opencode_and_grok_templates_only_when_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cclsp_bin, template, agy_cfg, codex_cfg, codex_tpl, opencode_cfg, copilot_cfg = self._make_sync_fixture(
+                root
+            )
+            grok_cfg = root / "grok" / "config.toml"
+            opencode_tpl = root / "opencode.template.json"
+            opencode_tpl.write_text(
+                json.dumps({"theme": "flexoki", "logLevel": "ERROR"}),
+                encoding="utf-8",
+            )
+            grok_tpl = root / "grok.template.toml"
+            grok_tpl.write_text('[cli]\ninstaller = "internal"\n\n[ui]\ncompact_mode = true\n', encoding="utf-8")
+
+            with (
+                mock.patch.dict(os.environ, {"HOME": str(root), "CCLSP_BIN": str(cclsp_bin)}, clear=True),
+                redirect_stdout(io.StringIO()),
+            ):
+                mcp_sync.sync_mcp_config(
+                    template,
+                    agy_cfg,
+                    codex_cfg,
+                    codex_tpl,
+                    opencode_cfg,
+                    copilot_cfg,
+                    grok_cfg,
+                    opencode_template=opencode_tpl,
+                    grok_template=grok_tpl,
+                )
+
+            opencode_seeded = cast(dict[str, object], json.loads(opencode_cfg.read_text(encoding="utf-8")))
+            self.assertEqual(opencode_seeded["theme"], "flexoki")
+            self.assertEqual(opencode_seeded["logLevel"], "ERROR")
+            grok_seeded = cast(dict[str, dict[str, object]], tomllib.loads(grok_cfg.read_text(encoding="utf-8")))
+            self.assertEqual(grok_seeded["cli"], {"installer": "internal"})
+            self.assertEqual(grok_seeded["ui"], {"compact_mode": True})
+
+            # Existing user configs are preserved instead of being overwritten by templates.
+            opencode_seeded["logLevel"] = "WARN"
+            opencode_cfg.write_text(json.dumps(opencode_seeded), encoding="utf-8")
+            grok_cfg.write_text('[cli]\ninstaller = "custom"\n', encoding="utf-8")
+            with (
+                mock.patch.dict(os.environ, {"HOME": str(root), "CCLSP_BIN": str(cclsp_bin)}, clear=True),
+                redirect_stdout(io.StringIO()),
+            ):
+                mcp_sync.sync_mcp_config(
+                    template,
+                    agy_cfg,
+                    codex_cfg,
+                    codex_tpl,
+                    opencode_cfg,
+                    copilot_cfg,
+                    grok_cfg,
+                    opencode_template=opencode_tpl,
+                    grok_template=grok_tpl,
+                )
+
+            opencode_kept = cast(dict[str, object], json.loads(opencode_cfg.read_text(encoding="utf-8")))
+            self.assertEqual(opencode_kept["logLevel"], "WARN")
+            grok_kept = cast(dict[str, dict[str, object]], tomllib.loads(grok_cfg.read_text(encoding="utf-8")))
+            self.assertEqual(grok_kept["cli"], {"installer": "custom"})
+            self.assertNotIn("ui", grok_kept)
+
+    def test_sync_skills_links_copilot_settings_when_enabled(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            (repo / "dotfiles" / "copilot").mkdir(parents=True)
+            copilot_settings = repo / "dotfiles" / "copilot" / "settings.json"
+            copilot_settings.write_text(json.dumps({"banner": "never", "logLevel": "none"}), encoding="utf-8")
+            (repo / "dotfiles" / "gemini").mkdir(parents=True)
+            (repo / "dotfiles" / "gemini" / "GEMINI.md").write_text("# Global\n", encoding="utf-8")
+
+            home = root / "home"
+            copilot_dir = home / ".copilot"
+            copilot_dir.mkdir(parents=True)
+            (copilot_dir / "settings.json").write_text('{"banner": "always"}\n', encoding="utf-8")
+
+            cfg = mcp_sync.SyncSkillsConfig(
+                home=home,
+                repo_dir=repo,
+                gemini_dir=home / ".gemini",
+                gemini_config_dir=home / ".gemini" / "config",
+                codex_dir=home / ".codex",
+                opencode_dir=home / ".config" / "opencode",
+                copilot_dir=copilot_dir,
+                local_bin_dir=home / ".local" / "bin",
+                opencode_enabled=False,
+                copilot_enabled=True,
+            )
+            with redirect_stdout(io.StringIO()):
+                mcp_sync.sync_skills_and_instructions(cfg)
+
+            dest = copilot_dir / "settings.json"
+            self.assertTrue(dest.is_symlink())
+            self.assertEqual(dest.resolve(), copilot_settings.resolve())
+            backups = list(copilot_dir.glob("settings.json.bak.*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(backups[0].read_text(encoding="utf-8"), '{"banner": "always"}\n')
+
 
 if __name__ == "__main__":
     unittest.main()
