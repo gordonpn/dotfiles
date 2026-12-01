@@ -59,6 +59,8 @@ lint:
         "tests/verify_mcp.py"
         "scripts/mcp_sync.py"
         "tests/test_mcp_sync_py.py"
+        "scripts/agy_safety_guard.py"
+        "tests/test_agy_safety_guard.py"
         "scripts/lint_agents.py"
         "tests/test_lint_agents.py"
         "scripts/lint_embedded_langs.py"

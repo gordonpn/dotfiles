@@ -1177,6 +1177,58 @@ class TestMcpSyncHelpers(unittest.TestCase):
                 self.assertIn(f"to {cfg_path}", out)
             self.assertEqual(list(root.rglob("*.tmp.*")), [])
 
+    def test_sync_skills_links_gemini_md_and_merges_hooks_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            (repo / "dotfiles" / "gemini").mkdir(parents=True)
+            gemini_rules = repo / "dotfiles" / "gemini" / "GEMINI.md"
+            gemini_rules.write_text("# Global\n", encoding="utf-8")
+            (repo / "scripts").mkdir(parents=True)
+            guard = repo / "scripts" / "agy_safety_guard.py"
+            guard.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+
+            home = root / "home"
+            gemini_dir = home / ".gemini"
+            gemini_cfg_dir = gemini_dir / "config"
+            gemini_cfg_dir.mkdir(parents=True)
+            existing_hooks = gemini_cfg_dir / "hooks.json"
+            existing_hooks.write_text(
+                json.dumps({"ai-memory": {"SessionStart": [{"command": "ai-memory"}]}}),
+                encoding="utf-8",
+            )
+
+            cfg = mcp_sync.SyncSkillsConfig(
+                home=home,
+                repo_dir=repo,
+                gemini_dir=gemini_dir,
+                gemini_config_dir=gemini_cfg_dir,
+                codex_dir=home / ".codex",
+                opencode_dir=home / ".config" / "opencode",
+                copilot_dir=home / ".copilot",
+                local_bin_dir=home / ".local" / "bin",
+                opencode_enabled=False,
+                copilot_enabled=False,
+            )
+            with redirect_stdout(io.StringIO()):
+                mcp_sync.sync_skills_and_instructions(cfg)
+
+            self.assertTrue((gemini_dir / "GEMINI.md").is_symlink())
+            self.assertEqual((gemini_dir / "GEMINI.md").resolve(), gemini_rules.resolve())
+            self.assertEqual(stat.S_IMODE(existing_hooks.stat().st_mode), 0o600)
+            merged = cast(dict[str, object], json.loads(existing_hooks.read_text(encoding="utf-8")))
+            self.assertIn("ai-memory", merged)
+            self.assertIn("dotfiles-safety-guard", merged)
+            customized = {**merged, "dotfiles-safety-guard": {"PreToolUse": []}}
+            existing_hooks.write_text(json.dumps(customized), encoding="utf-8")
+            with redirect_stderr(io.StringIO()) as warning:
+                mcp_sync.sync_agy_hooks(cfg)
+                self.assertIn("replacing the managed dotfiles-safety-guard", warning.getvalue())
+            self.assertEqual(json.loads(existing_hooks.read_text(encoding="utf-8")), merged)
+            with redirect_stderr(io.StringIO()) as warning:
+                mcp_sync.sync_agy_hooks(cfg)
+                self.assertEqual(warning.getvalue(), "")
+
 
 if __name__ == "__main__":
     unittest.main()

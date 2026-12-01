@@ -45,6 +45,9 @@ Antigravity CLI, OpenCode, and Codex share a local codebase knowledge graph MCP
 server. Run `just setup-codebase-memory` to install and configure it. See
 [MCP setup](docs/mcp-setup.md#codebase-memory-mcp) for usage and diagnostics.
 
+Antigravity's [PreToolUse guard](docs/mcp-setup.md#antigravity-pretooluse-safety-guard)
+blocks recognized unsafe commands and prompts on recognized ambiguity. It is not a sandbox.
+
 `dotfiles/steering/` holds tool-neutral engineering guidance for coding agents:
 how to approach a problem, how much code to change, code quality and the
 self-learning loop. Configure Kiro steering links or Claude Code `@` imports

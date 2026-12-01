@@ -685,7 +685,11 @@ codex_agent_backups=("${CODEX_DIR}/AGENTS.md.bak."*)
 [[ "$(readlink "${GEMINI_CONFIG_DIR}/skills/engineering-standards")" == "${HOME}/.agents/skills/engineering-standards" ]]
 [[ "$(readlink "${GEMINI_CONFIG_DIR}/skills/thinking-model-router")" == "${HOME}/.agents/skills/thinking-model-router" ]]
 
-# Settings, title, and statusline symlinks
+# Settings, title, statusline, GEMINI.md, and hooks symlinks/merges
+[[ -L "${GEMINI_DIR}/GEMINI.md" ]]
+[[ "$(readlink "${GEMINI_DIR}/GEMINI.md")" == "${repo_dir}/dotfiles/gemini/GEMINI.md" ]]
+[[ -f "${GEMINI_CONFIG_DIR}/hooks.json" ]]
+grep -Fq 'dotfiles-safety-guard' "${GEMINI_CONFIG_DIR}/hooks.json"
 [[ -L "${GEMINI_DIR}/settings.json" ]]
 [[ "$(readlink "${GEMINI_DIR}/settings.json")" == "${repo_dir}/dotfiles/gemini/settings.json" ]]
 [[ -L "${GEMINI_DIR}/antigravity-cli/settings.json" ]]

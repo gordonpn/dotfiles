@@ -332,6 +332,16 @@ runtime build and cache root to share the coordination daemon.
 - **Hook Integration:** Capture hooks are staged in `~/.local/share/ai-memory/hooks/` for automated session lifecycle recording.
 - **Setup & Verification:** `bin/mcp-sync` checks the binary stamp, extracts hooks if missing, and verifies service availability. Run `ai-memory status` or check `curl -fsSL http://127.0.0.1:49374/healthz` for daemon health.
 
+### Antigravity PreToolUse Safety Guard
+
+`bin/mcp-sync` registers `scripts/agy_safety_guard.py` as a PreToolUse hook in `~/.gemini/config/hooks.json`. It preserves other entries such as `ai-memory` and warns before replacing a modified `dotfiles-safety-guard` entry. Keep custom hooks under a separate key.
+
+The guard checks simple `run_command` commands and both string and object entries in `mcp_agy-fast_fast_run_checks`. It denies recognized PR merges, direct commits or pushes to protected branches, unconditional force flags and forced refspecs, and recursive removal of protected root or home targets. It uses `run_command`'s per-call `Cwd` before the event's `cwd`, and uses agy-fast's own explicit `cwd` fields. The guard accepts absolute directory arguments only and cannot infer an omitted agy-fast server working directory.
+
+For malformed guarded payloads and command forms it recognizes but cannot safely interpret, the hook returns `force_ask`. This includes implicit and bulk pushes whose destinations it cannot establish. In the [Antigravity hook protocol](https://antigravity.google/docs/hooks), `force_ask` always prompts, while `ask` can honor a cached Always Allow choice.
+
+This is an advisory guardrail, not an enforcement sandbox. It only covers matched tools and recognized command forms. It does not interpret aliases, arbitrary shell syntax or Git configuration, or guarantee that a checked path still resolves the same way at execution. It depends on Antigravity invoking the hook and honoring its response.
+
 ### agy-fast (Antigravity Plugin)
 
 [INK-Q/agy-fast](https://github.com/INK-Q/agy-fast) provides 5 eager local MCP tools (`batch_search`, `apply_edits`, `quick_outline`, `read_slices`, `run_checks`), a `SessionStart` workspace snapshot hook, and routing rules under `rules/AGENTS.md`.
