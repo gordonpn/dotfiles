@@ -785,6 +785,8 @@ def sync_mcp_config(
     opencode_config: Path,
     copilot_config: Path,
     grok_config: Path | None = None,
+    opencode_template: Path | None = None,
+    grok_template: Path | None = None,
 ) -> None:
     """Hydrate mcp_config template and synchronize all configured MCP clients."""
     # Phase 1: Validate and render all client configs in memory before any disk write.
@@ -834,7 +836,13 @@ def sync_mcp_config(
     allowed_opencode, opencode_label = resolve_allowed_servers(
         "OPENCODE_MCP_PROFILE", "OPENCODE_MCP_SERVERS", DEFAULT_CORE_SERVERS
     )
-    opencode_existing = load_json_dict(opencode_config, allow_jsonc=True)
+    # is_file() is false for a dangling symlink, so the template still applies.
+    if opencode_config.is_file():
+        opencode_existing = load_json_dict(opencode_config, allow_jsonc=True)
+    elif opencode_template is not None and opencode_template.is_file():
+        opencode_existing = load_json_dict(opencode_template, allow_jsonc=True)
+    else:
+        opencode_existing = {}
     new_opencode, opencode_enabled_count = render_opencode_config(opencode_existing, servers, allowed_opencode)
     opencode_content = json.dumps(new_opencode, indent=2) + "\n"
 
@@ -849,7 +857,11 @@ def sync_mcp_config(
     # 5. Grok CLI MCP config (~/.grok/config.toml)
     grok_render: tuple[str, int, str] | None = None
     if grok_config is not None:
-        grok_existing = grok_config.read_text(encoding="utf-8") if grok_config.is_file() else ""
+        grok_existing = ""
+        if grok_config.is_file():
+            grok_existing = grok_config.read_text(encoding="utf-8")
+        elif grok_template is not None and grok_template.is_file():
+            grok_existing = grok_template.read_text(encoding="utf-8")
         allowed_grok, grok_label = resolve_allowed_servers(
             "GROK_MCP_PROFILE", "GROK_MCP_SERVERS", DEFAULT_CORE_SERVERS
         )
@@ -1152,6 +1164,13 @@ def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
     if cfg.copilot_enabled:
         (cfg.copilot_dir / "skills").mkdir(parents=True, exist_ok=True)
         link_instructions_file(cfg.copilot_dir / "instructions" / "global.instructions.md", gemini_rules)
+        copilot_settings_src = cfg.repo_dir / "dotfiles" / "copilot" / "settings.json"
+        if copilot_settings_src.is_file():
+            link_with_backup(
+                copilot_settings_src,
+                cfg.copilot_dir / "settings.json",
+                cfg.copilot_dir / f"settings.json.bak.{int(time.time())}",
+            )
 
     if cfg.grok_enabled and cfg.grok_dir is not None:
         cfg.grok_dir.mkdir(parents=True, exist_ok=True)
@@ -1258,8 +1277,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_mcp.add_argument("--codex", required=True, type=Path)
     p_mcp.add_argument("--codex-template", required=True, type=Path)
     p_mcp.add_argument("--opencode", required=True, type=Path)
+    p_mcp.add_argument("--opencode-template", default=None, type=Path)
     p_mcp.add_argument("--copilot", required=True, type=Path)
     p_mcp.add_argument("--grok", default=None, type=Path)
+    p_mcp.add_argument("--grok-template", default=None, type=Path)
 
     p_bak = sub.add_parser("backup")
     p_bak.add_argument("--src", required=True, type=Path)
@@ -1300,6 +1321,8 @@ def main(argv: list[str] | None = None) -> int:
             args.opencode,
             args.copilot,
             args.grok,
+            opencode_template=args.opencode_template,
+            grok_template=args.grok_template,
         )
     elif args.subcommand == "backup":
         backup_with_collision_avoidance(args.src, args.base_dest)

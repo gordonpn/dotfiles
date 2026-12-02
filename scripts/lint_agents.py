@@ -1141,6 +1141,8 @@ def _validate_config_templates(repo_dir: Path, tracked_files: set[Path] | None) 
         repo_dir / "dotfiles" / "gemini" / "mcp_config.template.json",
         repo_dir / "dotfiles" / "gemini" / "settings.json",
         repo_dir / "dotfiles" / "gemini" / "antigravity-cli" / "settings.json",
+        repo_dir / "dotfiles" / "copilot" / "settings.json",
+        repo_dir / "dotfiles" / "opencode" / "opencode.template.json",
     )
     for json_path in json_templates:
         if not _is_present_and_tracked(json_path, tracked_files):
@@ -1153,13 +1155,18 @@ def _validate_config_templates(repo_dir: Path, tracked_files: set[Path] | None) 
         if not isinstance(parsed_json, dict):
             issues.append(LintIssue(path=json_path, line=1, message="JSON config root must be an object"))
 
-    codex_tpl = repo_dir / "dotfiles" / "codex" / "config.template.toml"
-    if _is_present_and_tracked(codex_tpl, tracked_files):
+    toml_templates = (
+        repo_dir / "dotfiles" / "codex" / "config.template.toml",
+        repo_dir / "dotfiles" / "grok" / "config.template.toml",
+    )
+    for toml_path in toml_templates:
+        if not _is_present_and_tracked(toml_path, tracked_files):
+            continue
         try:
-            with codex_tpl.open("rb") as fh:
+            with toml_path.open("rb") as fh:
                 tomllib.load(fh)
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-            issues.append(LintIssue(path=codex_tpl, line=None, message=f"invalid TOML config: {exc}"))
+            issues.append(LintIssue(path=toml_path, line=None, message=f"invalid TOML config: {exc}"))
 
     return issues
 

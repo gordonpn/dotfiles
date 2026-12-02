@@ -500,8 +500,10 @@ sync_mcp_config() {
     --codex "${codex_config}" \
     --codex-template "${REPO_DIR}/dotfiles/codex/config.template.toml" \
     --opencode "${opencode_config}" \
+    --opencode-template "${REPO_DIR}/dotfiles/opencode/opencode.template.json" \
     --copilot "${copilot_config}" \
-    --grok "${grok_config}"
+    --grok "${grok_config}" \
+    --grok-template "${REPO_DIR}/dotfiles/grok/config.template.toml"
 }
 
 backup_with_collision_avoidance() {

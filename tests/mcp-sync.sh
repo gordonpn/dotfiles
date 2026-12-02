@@ -268,9 +268,13 @@ if sync_mcp_config 2>/dev/null; then
 fi
 [[ "$(<"${OPENCODE_DIR}/opencode.json")" == '{ invalid json' ]]
 
-rm -f "${OPENCODE_DIR}/opencode.json"
+rm -f "${OPENCODE_DIR}/opencode.json" "${GROK_DIR}/config.toml"
 sync_mcp_config
 uv run --no-project --with mcp==1.1.2 python "${repo_dir}/tests/verify_mcp.py" --configs-only --require-minimal
+[[ "$(jq -r '.theme' "${OPENCODE_DIR}/opencode.json")" == "flexoki" ]]
+[[ "$(jq -r '.logLevel' "${OPENCODE_DIR}/opencode.json")" == "ERROR" ]]
+grep -qx 'show_thinking_blocks = false' "${GROK_DIR}/config.toml"
+grep -qx 'compact_mode = true' "${GROK_DIR}/config.toml"
 
 [[ "$(jq -r '.mcpServers["ai-memory"].command' "${GEMINI_CONFIG_DIR}/mcp_config.json")" == "${HOME}/.local/bin/ai-memory" ]]
 [[ "$(jq -r '.mcpServers["caddy"].disabled' "${GEMINI_CONFIG_DIR}/mcp_config.json")" == "true" ]]
@@ -677,6 +681,8 @@ printf 'old codex instructions\n' >"${CODEX_DIR}/AGENTS.md"
 mkdir -p "${COPILOT_DIR}/instructions" "${COPILOT_DIR}/skills"
 rm -f "${COPILOT_DIR}/instructions/global.instructions.md"
 printf 'old copilot instructions\n' >"${COPILOT_DIR}/instructions/global.instructions.md"
+rm -f "${COPILOT_DIR}/settings.json"
+printf 'old copilot settings\n' >"${COPILOT_DIR}/settings.json"
 ln -s "${HOME}/.agents/skills/removed-copilot-skill" "${COPILOT_DIR}/skills/stale-copilot-skill"
 ln -s "${HOME}/external-skill" "${COPILOT_DIR}/skills/user-copilot-skill"
 
@@ -763,6 +769,11 @@ codex_agent_backups=("${CODEX_DIR}/AGENTS.md.bak."*)
 [[ "$(readlink "${COPILOT_DIR}/instructions/global.instructions.md")" == "${repo_dir}/dotfiles/gemini/GEMINI.md" ]]
 [[ -f "${COPILOT_DIR}/instructions/global.instructions.md.bak" ]]
 [[ "$(<"${COPILOT_DIR}/instructions/global.instructions.md.bak")" == 'old copilot instructions' ]]
+[[ -L "${COPILOT_DIR}/settings.json" ]]
+[[ "$(readlink "${COPILOT_DIR}/settings.json")" == "${repo_dir}/dotfiles/copilot/settings.json" ]]
+copilot_settings_backups=("${COPILOT_DIR}/settings.json.bak."*)
+[[ ${#copilot_settings_backups[@]} -ge 1 && -f "${copilot_settings_backups[0]}" ]]
+[[ "$(<"${copilot_settings_backups[0]}")" == 'old copilot settings' ]]
 [[ ! -e "${OPENCODE_DIR}/skills/shared-skill" && ! -L "${OPENCODE_DIR}/skills/shared-skill" ]]
 [[ ! -e "${OPENCODE_DIR}/skills/engineering-standards" && ! -L "${OPENCODE_DIR}/skills/engineering-standards" ]]
 [[ ! -e "${OPENCODE_DIR}/skills/shared-dir-skill" && ! -L "${OPENCODE_DIR}/skills/shared-dir-skill" ]]
@@ -966,6 +977,7 @@ rm -f "${user_plugin}"
   [[ ! -e "${OPENCODE_DIR}/AGENTS.md" && ! -L "${OPENCODE_DIR}/AGENTS.md" ]]
   [[ ! -e "${OPENCODE_DIR}/skills" ]]
   [[ ! -e "${COPILOT_DIR}/instructions/global.instructions.md" && ! -L "${COPILOT_DIR}/instructions/global.instructions.md" ]]
+  [[ ! -e "${COPILOT_DIR}/settings.json" && ! -L "${COPILOT_DIR}/settings.json" ]]
   [[ ! -e "${COPILOT_DIR}/skills" ]]
   [[ ! -e "${GROK_DIR}/AGENTS.md" && ! -L "${GROK_DIR}/AGENTS.md" ]]
   [[ ! -e "${GROK_DIR}/skills" ]]
