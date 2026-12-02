@@ -1175,6 +1175,13 @@ def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
     if cfg.grok_enabled and cfg.grok_dir is not None:
         cfg.grok_dir.mkdir(parents=True, exist_ok=True)
         link_instructions_file(cfg.grok_dir / "AGENTS.md", gemini_rules)
+        grok_statusline_src = cfg.repo_dir / "dotfiles" / "grok" / "statusline.py"
+        if grok_statusline_src.is_file():
+            link_with_backup(
+                grok_statusline_src,
+                cfg.grok_dir / "statusline.sh",
+                cfg.grok_dir / f"statusline.sh.bak.{int(time.time())}",
+            )
 
     search_dirs: tuple[Path, ...] = (
         agents_skills_dir,

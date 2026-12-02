@@ -1588,6 +1588,78 @@ class TestMcpSyncHelpers(unittest.TestCase):
             self.assertEqual(earlier.read_text(encoding="utf-8"), "earlier backup\n")
             self.assertEqual(moved.read_text(encoding="utf-8"), "user settings\n")
 
+    def test_sync_skills_links_grok_statusline_and_avoids_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            (repo / "dotfiles" / "grok").mkdir(parents=True)
+            statusline_src = repo / "dotfiles" / "grok" / "statusline.py"
+            statusline_src.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+            (repo / "dotfiles" / "gemini").mkdir(parents=True)
+            (repo / "dotfiles" / "gemini" / "GEMINI.md").write_text("# Global\n", encoding="utf-8")
+
+            home = root / "home"
+            grok_dir = home / ".grok"
+            grok_dir.mkdir(parents=True)
+            frozen = 1_700_000_000
+            earlier = grok_dir / f"statusline.sh.bak.{frozen}"
+            earlier.write_text("earlier backup\n", encoding="utf-8")
+            (grok_dir / "statusline.sh").write_text("#!/bin/sh\necho old\n", encoding="utf-8")
+
+            cfg = mcp_sync.SyncSkillsConfig(
+                home=home,
+                repo_dir=repo,
+                gemini_dir=home / ".gemini",
+                gemini_config_dir=home / ".gemini" / "config",
+                codex_dir=home / ".codex",
+                opencode_dir=home / ".config" / "opencode",
+                copilot_dir=home / ".copilot",
+                local_bin_dir=home / ".local" / "bin",
+                opencode_enabled=False,
+                copilot_enabled=False,
+                grok_dir=grok_dir,
+                grok_enabled=True,
+            )
+            with mock.patch("mcp_sync.time.time", return_value=frozen), redirect_stdout(io.StringIO()):
+                mcp_sync.sync_skills_and_instructions(cfg)
+
+            dest = grok_dir / "statusline.sh"
+            moved = grok_dir / f"statusline.sh.bak.{frozen}.1"
+            self.assertTrue(dest.is_symlink())
+            self.assertEqual(dest.resolve(), statusline_src.resolve())
+            self.assertEqual(earlier.read_text(encoding="utf-8"), "earlier backup\n")
+            self.assertEqual(moved.read_text(encoding="utf-8"), "#!/bin/sh\necho old\n")
+
+    def test_sync_skills_skips_grok_statusline_when_disabled(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            (repo / "dotfiles" / "grok").mkdir(parents=True)
+            (repo / "dotfiles" / "grok" / "statusline.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+            (repo / "dotfiles" / "gemini").mkdir(parents=True)
+            (repo / "dotfiles" / "gemini" / "GEMINI.md").write_text("# Global\n", encoding="utf-8")
+
+            home = root / "home"
+            grok_dir = home / ".grok"
+            cfg = mcp_sync.SyncSkillsConfig(
+                home=home,
+                repo_dir=repo,
+                gemini_dir=home / ".gemini",
+                gemini_config_dir=home / ".gemini" / "config",
+                codex_dir=home / ".codex",
+                opencode_dir=home / ".config" / "opencode",
+                copilot_dir=home / ".copilot",
+                local_bin_dir=home / ".local" / "bin",
+                opencode_enabled=False,
+                copilot_enabled=False,
+                grok_dir=grok_dir,
+                grok_enabled=False,
+            )
+            with redirect_stdout(io.StringIO()):
+                mcp_sync.sync_skills_and_instructions(cfg)
+
+            self.assertFalse(os.path.lexists(grok_dir / "statusline.sh"))
+
 
 if __name__ == "__main__":
     unittest.main()

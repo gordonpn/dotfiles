@@ -65,6 +65,8 @@ lint:
         "tests/test_lint_agents.py"
         "scripts/lint_embedded_langs.py"
         "tests/test_lint_embedded_langs.py"
+        "dotfiles/grok/statusline.py"
+        "tests/test_grok_statusline.py"
     )
     uvx ruff check --target-version py311 "${py_files[@]}"
     uvx --with mcp==1.1.2 mypy --strict "${py_files[@]}"
