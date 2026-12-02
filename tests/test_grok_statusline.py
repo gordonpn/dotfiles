@@ -175,6 +175,32 @@ class TestGrokStatusline(unittest.TestCase):
                 statusline.refresh()
                 self.assertEqual(statusline.cached_percent(), 33)
 
+    def test_relative_grok_home_cache_follows_the_resolved_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            first = root / "a"
+            second = root / "b"
+            (first / "rel").mkdir(parents=True)
+            (second / "rel").mkdir(parents=True)
+            env = {"HOME": str(home), "GROK_HOME": "rel"}
+            previous = Path.cwd()
+            try:
+                os.chdir(first)
+                with mock.patch.dict(os.environ, env, clear=False):
+                    from_first = statusline.cache_file_path()
+                os.chdir(second)
+                with mock.patch.dict(os.environ, env, clear=False):
+                    from_second = statusline.cache_file_path()
+                os.chdir(first)
+                with mock.patch.dict(os.environ, env, clear=False):
+                    from_first_again = statusline.cache_file_path()
+            finally:
+                os.chdir(previous)
+            self.assertNotEqual(from_first, from_second)
+            self.assertEqual(from_first, from_first_again)
+            self.assertEqual(from_first.parent.parent, home / ".cache" / "grok")
+
     def test_executable_smoke_with_seeded_home(self) -> None:
         self.assertTrue(os.access(SCRIPT, os.X_OK), f"Expected executable mode on {SCRIPT}")
         with tempfile.TemporaryDirectory() as tmp:

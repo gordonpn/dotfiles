@@ -34,12 +34,14 @@ def cache_file_path() -> Path:
     default_root = (Path.home() / ".grok").expanduser()
     base = Path.home() / ".cache" / "grok"
     try:
-        same_install = root.resolve() == default_root.resolve()
+        resolved = root.resolve()
+        same_install = resolved == default_root.resolve()
     except OSError:
+        resolved = root
         same_install = root == default_root
     if same_install:
         return base / "statusline-usage.json"
-    digest = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
+    digest = hashlib.sha256(os.fsencode(resolved)).hexdigest()[:16]
     return base / digest / "statusline-usage.json"
 
 
