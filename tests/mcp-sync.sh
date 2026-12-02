@@ -275,6 +275,8 @@ uv run --no-project --with mcp==1.1.2 python "${repo_dir}/tests/verify_mcp.py" -
 [[ "$(jq -r '.logLevel' "${OPENCODE_DIR}/opencode.json")" == "ERROR" ]]
 grep -qx 'show_thinking_blocks = false' "${GROK_DIR}/config.toml"
 grep -qx 'compact_mode = true' "${GROK_DIR}/config.toml"
+grep -Fq '[ui.status_line]' "${GROK_DIR}/config.toml"
+grep -Fq 'command = "~/.grok/statusline.sh"' "${GROK_DIR}/config.toml"
 
 [[ "$(jq -r '.mcpServers["ai-memory"].command' "${GEMINI_CONFIG_DIR}/mcp_config.json")" == "${HOME}/.local/bin/ai-memory" ]]
 [[ "$(jq -r '.mcpServers["caddy"].disabled' "${GEMINI_CONFIG_DIR}/mcp_config.json")" == "true" ]]
@@ -717,6 +719,8 @@ printf 'colliding shared grok skill\n' >"${GROK_DIR}/skills/shared-dir-skill/col
 rm -f "${GROK_DIR}/AGENTS.md"
 printf 'preexisting grok backup\n' >"${GROK_DIR}/AGENTS.md.bak"
 printf 'old grok instructions\n' >"${GROK_DIR}/AGENTS.md"
+rm -f "${GROK_DIR}/statusline.sh"
+printf 'old grok statusline\n' >"${GROK_DIR}/statusline.sh"
 ln -s "${HOME}/.agents/skills/removed-grok-skill" "${GROK_DIR}/skills/stale-grok-skill"
 ln -s "${HOME}/.agents/skills/shared-skill" "${GROK_DIR}/skills/shared-skill"
 ln -s "${HOME}/external-skill" "${GROK_DIR}/skills/user-grok-skill"
@@ -794,6 +798,11 @@ copilot_settings_backups=("${COPILOT_DIR}/settings.json.bak."*)
 grok_agent_backups=("${GROK_DIR}/AGENTS.md.bak."*)
 [[ ${#grok_agent_backups[@]} -ge 1 && -f "${grok_agent_backups[0]}" ]]
 [[ "$(<"${grok_agent_backups[0]}")" == 'old grok instructions' ]]
+[[ -L "${GROK_DIR}/statusline.sh" ]]
+[[ "$(readlink "${GROK_DIR}/statusline.sh")" == "${repo_dir}/dotfiles/grok/statusline.py" ]]
+grok_statusline_backups=("${GROK_DIR}/statusline.sh.bak."*)
+[[ ${#grok_statusline_backups[@]} -ge 1 && -f "${grok_statusline_backups[0]}" ]]
+[[ "$(<"${grok_statusline_backups[0]}")" == 'old grok statusline' ]]
 [[ ! -e "${GROK_DIR}/skills/shared-skill" && ! -L "${GROK_DIR}/skills/shared-skill" ]]
 [[ ! -e "${GROK_DIR}/skills/engineering-standards" && ! -L "${GROK_DIR}/skills/engineering-standards" ]]
 [[ ! -e "${GROK_DIR}/skills/shared-dir-skill" && ! -L "${GROK_DIR}/skills/shared-dir-skill" ]]
@@ -980,6 +989,7 @@ rm -f "${user_plugin}"
   [[ ! -e "${COPILOT_DIR}/settings.json" && ! -L "${COPILOT_DIR}/settings.json" ]]
   [[ ! -e "${COPILOT_DIR}/skills" ]]
   [[ ! -e "${GROK_DIR}/AGENTS.md" && ! -L "${GROK_DIR}/AGENTS.md" ]]
+  [[ ! -e "${GROK_DIR}/statusline.sh" && ! -L "${GROK_DIR}/statusline.sh" ]]
   [[ ! -e "${GROK_DIR}/skills" ]]
 )
 

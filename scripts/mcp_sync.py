@@ -777,6 +777,22 @@ def resolve_cclsp_bin(home: Path | None = None, env: Mapping[str, str] | None = 
     return str(v12_candidate)
 
 
+def _retarget_statusline_command(toml_text: str, grok_dir: Path, home_dir: Path) -> str:
+    """Point a seeded statusline command at grok_dir when that dir is not ~/.grok."""
+    default_dir = home_dir / ".grok"
+    try:
+        same_install = grok_dir.expanduser().resolve() == default_dir.expanduser().resolve()
+    except OSError:
+        same_install = grok_dir.expanduser() == default_dir.expanduser()
+    if same_install:
+        return toml_text
+    statusline = (grok_dir / "statusline.sh").as_posix()
+    return toml_text.replace(
+        'command = "~/.grok/statusline.sh"',
+        f"command = {toml_str(statusline)}",
+    )
+
+
 def sync_mcp_config(
     template_file: Path,
     antigravity_target: Path,
@@ -861,7 +877,11 @@ def sync_mcp_config(
         if grok_config.is_file():
             grok_existing = grok_config.read_text(encoding="utf-8")
         elif grok_template is not None and grok_template.is_file():
-            grok_existing = grok_template.read_text(encoding="utf-8")
+            grok_existing = _retarget_statusline_command(
+                grok_template.read_text(encoding="utf-8"),
+                grok_config.parent,
+                home_dir,
+            )
         allowed_grok, grok_label = resolve_allowed_servers(
             "GROK_MCP_PROFILE", "GROK_MCP_SERVERS", DEFAULT_CORE_SERVERS
         )
@@ -1175,6 +1195,13 @@ def sync_skills_and_instructions(cfg: SyncSkillsConfig) -> None:
     if cfg.grok_enabled and cfg.grok_dir is not None:
         cfg.grok_dir.mkdir(parents=True, exist_ok=True)
         link_instructions_file(cfg.grok_dir / "AGENTS.md", gemini_rules)
+        grok_statusline_src = cfg.repo_dir / "dotfiles" / "grok" / "statusline.py"
+        if grok_statusline_src.is_file():
+            link_with_backup(
+                grok_statusline_src,
+                cfg.grok_dir / "statusline.sh",
+                cfg.grok_dir / f"statusline.sh.bak.{int(time.time())}",
+            )
 
     search_dirs: tuple[Path, ...] = (
         agents_skills_dir,

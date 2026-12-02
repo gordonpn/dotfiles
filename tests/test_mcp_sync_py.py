@@ -1465,6 +1465,93 @@ class TestMcpSyncHelpers(unittest.TestCase):
             self.assertEqual(grok_kept["cli"], {"installer": "custom"})
             self.assertNotIn("ui", grok_kept)
 
+    def test_sync_mcp_config_retargets_statusline_command_outside_default_grok_home(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cclsp_bin, template, agy_cfg, codex_cfg, codex_tpl, opencode_cfg, copilot_cfg = self._make_sync_fixture(
+                root
+            )
+            home = root / "home"
+            custom_grok = root / "custom-grok" / "config.toml"
+            default_grok = home / ".grok" / "config.toml"
+            opencode_tpl = root / "opencode.template.json"
+            opencode_tpl.write_text("{}", encoding="utf-8")
+            grok_tpl = root / "grok.template.toml"
+            grok_tpl.write_text(
+                '[ui.status_line]\ntype = "command"\ncommand = "~/.grok/statusline.sh"\nrefresh_interval = 60\n',
+                encoding="utf-8",
+            )
+            env = {"HOME": str(home), "CCLSP_BIN": str(cclsp_bin)}
+
+            with mock.patch.dict(os.environ, env, clear=True), redirect_stdout(io.StringIO()):
+                mcp_sync.sync_mcp_config(
+                    template,
+                    agy_cfg,
+                    codex_cfg,
+                    codex_tpl,
+                    opencode_cfg,
+                    copilot_cfg,
+                    custom_grok,
+                    opencode_template=opencode_tpl,
+                    grok_template=grok_tpl,
+                )
+            custom_seeded = cast(dict[str, dict[str, object]], tomllib.loads(custom_grok.read_text(encoding="utf-8")))
+            self.assertEqual(
+                custom_seeded["ui"]["status_line"],
+                {
+                    "type": "command",
+                    "command": (custom_grok.parent / "statusline.sh").as_posix(),
+                    "refresh_interval": 60,
+                },
+            )
+
+            with mock.patch.dict(os.environ, env, clear=True), redirect_stdout(io.StringIO()):
+                mcp_sync.sync_mcp_config(
+                    template,
+                    agy_cfg,
+                    codex_cfg,
+                    codex_tpl,
+                    opencode_cfg,
+                    copilot_cfg,
+                    default_grok,
+                    opencode_template=opencode_tpl,
+                    grok_template=grok_tpl,
+                )
+            default_seeded = cast(
+                dict[str, dict[str, object]],
+                tomllib.loads(default_grok.read_text(encoding="utf-8")),
+            )
+            self.assertEqual(
+                default_seeded["ui"]["status_line"],
+                {
+                    "type": "command",
+                    "command": "~/.grok/statusline.sh",
+                    "refresh_interval": 60,
+                },
+            )
+
+            existing = root / "existing-grok" / "config.toml"
+            existing.parent.mkdir(parents=True)
+            existing.write_text(
+                '[cli]\ninstaller = "custom"\n\n[ui.status_line]\ncommand = "~/.grok/statusline.sh"\n',
+                encoding="utf-8",
+            )
+            with mock.patch.dict(os.environ, env, clear=True), redirect_stdout(io.StringIO()):
+                mcp_sync.sync_mcp_config(
+                    template,
+                    agy_cfg,
+                    codex_cfg,
+                    codex_tpl,
+                    opencode_cfg,
+                    copilot_cfg,
+                    existing,
+                    opencode_template=opencode_tpl,
+                    grok_template=grok_tpl,
+                )
+            kept = cast(dict[str, dict[str, object]], tomllib.loads(existing.read_text(encoding="utf-8")))
+            self.assertEqual(kept["cli"], {"installer": "custom"})
+            self.assertEqual(kept["ui"]["status_line"], {"command": "~/.grok/statusline.sh"})
+
     def test_sync_skills_links_copilot_settings_when_enabled(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1587,6 +1674,78 @@ class TestMcpSyncHelpers(unittest.TestCase):
             self.assertEqual(dest.resolve(), copilot_settings.resolve())
             self.assertEqual(earlier.read_text(encoding="utf-8"), "earlier backup\n")
             self.assertEqual(moved.read_text(encoding="utf-8"), "user settings\n")
+
+    def test_sync_skills_links_grok_statusline_and_avoids_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            (repo / "dotfiles" / "grok").mkdir(parents=True)
+            statusline_src = repo / "dotfiles" / "grok" / "statusline.py"
+            statusline_src.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+            (repo / "dotfiles" / "gemini").mkdir(parents=True)
+            (repo / "dotfiles" / "gemini" / "GEMINI.md").write_text("# Global\n", encoding="utf-8")
+
+            home = root / "home"
+            grok_dir = home / ".grok"
+            grok_dir.mkdir(parents=True)
+            frozen = 1_700_000_000
+            earlier = grok_dir / f"statusline.sh.bak.{frozen}"
+            earlier.write_text("earlier backup\n", encoding="utf-8")
+            (grok_dir / "statusline.sh").write_text("#!/bin/sh\necho old\n", encoding="utf-8")
+
+            cfg = mcp_sync.SyncSkillsConfig(
+                home=home,
+                repo_dir=repo,
+                gemini_dir=home / ".gemini",
+                gemini_config_dir=home / ".gemini" / "config",
+                codex_dir=home / ".codex",
+                opencode_dir=home / ".config" / "opencode",
+                copilot_dir=home / ".copilot",
+                local_bin_dir=home / ".local" / "bin",
+                opencode_enabled=False,
+                copilot_enabled=False,
+                grok_dir=grok_dir,
+                grok_enabled=True,
+            )
+            with mock.patch("mcp_sync.time.time", return_value=frozen), redirect_stdout(io.StringIO()):
+                mcp_sync.sync_skills_and_instructions(cfg)
+
+            dest = grok_dir / "statusline.sh"
+            moved = grok_dir / f"statusline.sh.bak.{frozen}.1"
+            self.assertTrue(dest.is_symlink())
+            self.assertEqual(dest.resolve(), statusline_src.resolve())
+            self.assertEqual(earlier.read_text(encoding="utf-8"), "earlier backup\n")
+            self.assertEqual(moved.read_text(encoding="utf-8"), "#!/bin/sh\necho old\n")
+
+    def test_sync_skills_skips_grok_statusline_when_disabled(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            (repo / "dotfiles" / "grok").mkdir(parents=True)
+            (repo / "dotfiles" / "grok" / "statusline.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+            (repo / "dotfiles" / "gemini").mkdir(parents=True)
+            (repo / "dotfiles" / "gemini" / "GEMINI.md").write_text("# Global\n", encoding="utf-8")
+
+            home = root / "home"
+            grok_dir = home / ".grok"
+            cfg = mcp_sync.SyncSkillsConfig(
+                home=home,
+                repo_dir=repo,
+                gemini_dir=home / ".gemini",
+                gemini_config_dir=home / ".gemini" / "config",
+                codex_dir=home / ".codex",
+                opencode_dir=home / ".config" / "opencode",
+                copilot_dir=home / ".copilot",
+                local_bin_dir=home / ".local" / "bin",
+                opencode_enabled=False,
+                copilot_enabled=False,
+                grok_dir=grok_dir,
+                grok_enabled=False,
+            )
+            with redirect_stdout(io.StringIO()):
+                mcp_sync.sync_skills_and_instructions(cfg)
+
+            self.assertFalse(os.path.lexists(grok_dir / "statusline.sh"))
 
 
 if __name__ == "__main__":
