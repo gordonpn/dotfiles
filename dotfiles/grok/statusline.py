@@ -3,16 +3,44 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
-CACHE: Path = Path.home() / ".cache" / "grok" / "statusline-usage.json"
-BILLING_LOG: Path = Path.home() / ".grok" / "logs" / "unified.jsonl"
 TAIL_BYTES: int = 512_000
+
+
+def grok_root() -> Path:
+    """Return $GROK_HOME when set, otherwise ~/.grok."""
+    raw = os.environ.get("GROK_HOME", "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path.home() / ".grok"
+
+
+def billing_log_path() -> Path:
+    """Return the billing log for the active Grok home."""
+    return grok_root() / "logs" / "unified.jsonl"
+
+
+def cache_file_path() -> Path:
+    """Return the usage cache, isolated when GROK_HOME is not ~/.grok."""
+    root = grok_root().expanduser()
+    default_root = (Path.home() / ".grok").expanduser()
+    base = Path.home() / ".cache" / "grok"
+    try:
+        same_install = root.resolve() == default_root.resolve()
+    except OSError:
+        same_install = root == default_root
+    if same_install:
+        return base / "statusline-usage.json"
+    digest = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
+    return base / digest / "statusline-usage.json"
 
 
 def percent_text(value: object) -> str | None:
@@ -79,11 +107,12 @@ def weekly_line(percent: object) -> str | None:
 
 def from_billing_log() -> int | float | None:
     """Read the latest weekly creditUsagePercent from the Grok billing log tail."""
-    if not BILLING_LOG.is_file():
+    log_path = billing_log_path()
+    if not log_path.is_file():
         return None
     try:
-        size = BILLING_LOG.stat().st_size
-        with BILLING_LOG.open("rb") as handle:
+        size = log_path.stat().st_size
+        with log_path.open("rb") as handle:
             handle.seek(max(0, size - TAIL_BYTES))
             raw = handle.read().decode("utf-8", errors="ignore")
     except OSError:
@@ -104,9 +133,10 @@ def from_billing_log() -> int | float | None:
 
 def _write_cache(percent: float) -> None:
     """Persist the weekly creditUsagePercent to the statusline cache file."""
+    cache_path = cache_file_path()
     try:
-        CACHE.parent.mkdir(parents=True, exist_ok=True)
-        CACHE.write_text(json.dumps({"creditUsagePercent": percent}) + "\n", encoding="utf-8")
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps({"creditUsagePercent": percent}) + "\n", encoding="utf-8")
     except OSError:
         pass
 
@@ -140,10 +170,11 @@ def refresh() -> None:
 
 def cached_percent() -> int | float | None:
     """Load the cached weekly creditUsagePercent if available and valid."""
-    if not CACHE.is_file():
+    cache_path = cache_file_path()
+    if not cache_path.is_file():
         return None
     try:
-        parsed: object = json.loads(CACHE.read_text(encoding="utf-8"))
+        parsed: object = json.loads(cache_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
     if not isinstance(parsed, dict):

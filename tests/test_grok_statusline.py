@@ -62,11 +62,14 @@ class TestGrokStatusline(unittest.TestCase):
 
     def test_from_billing_log(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            missing_log = Path(tmp) / "missing.jsonl"
-            with mock.patch.object(statusline, "BILLING_LOG", missing_log):
+            root = Path(tmp)
+            grok_home = root / "grok-home"
+            env = {"HOME": str(root), "GROK_HOME": str(grok_home)}
+            with mock.patch.dict(os.environ, env, clear=False):
                 self.assertIsNone(statusline.from_billing_log())
 
-            log_path = Path(tmp) / "unified.jsonl"
+            log_path = grok_home / "logs" / "unified.jsonl"
+            log_path.parent.mkdir(parents=True)
             lines = [
                 json.dumps({"msg": "other event", "currentPeriod": {"type": "WEEKLY"}, "creditUsagePercent": 1}),
                 "billing: fetched credits config {bad json",
@@ -87,19 +90,39 @@ class TestGrokStatusline(unittest.TestCase):
                 json.dumps(
                     {
                         "msg": "billing: fetched credits config",
-                        "data": {"currentPeriod": {"type": "WEEKLY"}, "creditUsagePercent": 24.0},
+                        "ctx": {
+                            "config": {
+                                "creditUsagePercent": 7.0,
+                                "currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY"},
+                                "prepaidBalance": {"val": 12.5},
+                            }
+                        },
                     }
                 ),
             ]
             log_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            with mock.patch.object(statusline, "BILLING_LOG", log_path):
-                self.assertEqual(statusline.from_billing_log(), 24.0)
+            ignored = root / ".grok" / "logs" / "unified.jsonl"
+            ignored.parent.mkdir(parents=True)
+            ignored.write_text(
+                json.dumps(
+                    {
+                        "msg": "billing: fetched credits config",
+                        "currentPeriod": {"type": "WEEKLY"},
+                        "creditUsagePercent": 99,
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            with mock.patch.dict(os.environ, env, clear=False):
+                self.assertEqual(statusline.from_billing_log(), 7.0)
+                self.assertEqual(statusline.billing_log_path(), log_path)
 
     def test_refresh_prefers_cli_and_falls_back_to_billing_log(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            cache = root / "cache" / "statusline-usage.json"
-            log_path = root / "logs" / "unified.jsonl"
+            grok_home = root / "grok-home"
+            log_path = grok_home / "logs" / "unified.jsonl"
             log_path.parent.mkdir(parents=True)
             log_path.write_text(
                 json.dumps(
@@ -112,6 +135,7 @@ class TestGrokStatusline(unittest.TestCase):
                 + "\n",
                 encoding="utf-8",
             )
+            env = {"HOME": str(root), "GROK_HOME": str(grok_home)}
 
             cli_ok = subprocess.CompletedProcess(
                 args=["grok", "usage", "--json"],
@@ -120,17 +144,18 @@ class TestGrokStatusline(unittest.TestCase):
                 stderr="",
             )
             with (
-                mock.patch.object(statusline, "CACHE", cache),
-                mock.patch.object(statusline, "BILLING_LOG", log_path),
+                mock.patch.dict(os.environ, env, clear=False),
                 mock.patch("statusline.subprocess.run", return_value=cli_ok),
             ):
                 statusline.refresh()
                 self.assertEqual(statusline.cached_percent(), 14)
+                cache = statusline.cache_file_path()
+                self.assertNotEqual(cache, root / ".cache" / "grok" / "statusline-usage.json")
+                self.assertEqual(cache.parent.parent, root / ".cache" / "grok")
 
             cache.unlink()
             with (
-                mock.patch.object(statusline, "CACHE", cache),
-                mock.patch.object(statusline, "BILLING_LOG", log_path),
+                mock.patch.dict(os.environ, env, clear=False),
                 mock.patch("statusline.subprocess.run", side_effect=OSError("missing")),
             ):
                 statusline.refresh()
@@ -144,8 +169,7 @@ class TestGrokStatusline(unittest.TestCase):
                 stderr="error",
             )
             with (
-                mock.patch.object(statusline, "CACHE", cache),
-                mock.patch.object(statusline, "BILLING_LOG", log_path),
+                mock.patch.dict(os.environ, env, clear=False),
                 mock.patch("statusline.subprocess.run", return_value=cli_bad),
             ):
                 statusline.refresh()
@@ -155,7 +179,8 @@ class TestGrokStatusline(unittest.TestCase):
         self.assertTrue(os.access(SCRIPT, os.X_OK), f"Expected executable mode on {SCRIPT}")
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            env = {**os.environ, "HOME": str(home)}
+            env = {key: value for key, value in os.environ.items() if key != "GROK_HOME"}
+            env["HOME"] = str(home)
 
             # Empty home and empty stdin produce no output.
             empty = subprocess.run([str(SCRIPT)], input="", capture_output=True, text=True, env=env, check=True)

@@ -1465,6 +1465,93 @@ class TestMcpSyncHelpers(unittest.TestCase):
             self.assertEqual(grok_kept["cli"], {"installer": "custom"})
             self.assertNotIn("ui", grok_kept)
 
+    def test_sync_mcp_config_retargets_statusline_command_outside_default_grok_home(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cclsp_bin, template, agy_cfg, codex_cfg, codex_tpl, opencode_cfg, copilot_cfg = self._make_sync_fixture(
+                root
+            )
+            home = root / "home"
+            custom_grok = root / "custom-grok" / "config.toml"
+            default_grok = home / ".grok" / "config.toml"
+            opencode_tpl = root / "opencode.template.json"
+            opencode_tpl.write_text("{}", encoding="utf-8")
+            grok_tpl = root / "grok.template.toml"
+            grok_tpl.write_text(
+                '[ui.status_line]\ntype = "command"\ncommand = "~/.grok/statusline.sh"\nrefresh_interval = 60\n',
+                encoding="utf-8",
+            )
+            env = {"HOME": str(home), "CCLSP_BIN": str(cclsp_bin)}
+
+            with mock.patch.dict(os.environ, env, clear=True), redirect_stdout(io.StringIO()):
+                mcp_sync.sync_mcp_config(
+                    template,
+                    agy_cfg,
+                    codex_cfg,
+                    codex_tpl,
+                    opencode_cfg,
+                    copilot_cfg,
+                    custom_grok,
+                    opencode_template=opencode_tpl,
+                    grok_template=grok_tpl,
+                )
+            custom_seeded = cast(dict[str, dict[str, object]], tomllib.loads(custom_grok.read_text(encoding="utf-8")))
+            self.assertEqual(
+                custom_seeded["ui"]["status_line"],
+                {
+                    "type": "command",
+                    "command": (custom_grok.parent / "statusline.sh").as_posix(),
+                    "refresh_interval": 60,
+                },
+            )
+
+            with mock.patch.dict(os.environ, env, clear=True), redirect_stdout(io.StringIO()):
+                mcp_sync.sync_mcp_config(
+                    template,
+                    agy_cfg,
+                    codex_cfg,
+                    codex_tpl,
+                    opencode_cfg,
+                    copilot_cfg,
+                    default_grok,
+                    opencode_template=opencode_tpl,
+                    grok_template=grok_tpl,
+                )
+            default_seeded = cast(
+                dict[str, dict[str, object]],
+                tomllib.loads(default_grok.read_text(encoding="utf-8")),
+            )
+            self.assertEqual(
+                default_seeded["ui"]["status_line"],
+                {
+                    "type": "command",
+                    "command": "~/.grok/statusline.sh",
+                    "refresh_interval": 60,
+                },
+            )
+
+            existing = root / "existing-grok" / "config.toml"
+            existing.parent.mkdir(parents=True)
+            existing.write_text(
+                '[cli]\ninstaller = "custom"\n\n[ui.status_line]\ncommand = "~/.grok/statusline.sh"\n',
+                encoding="utf-8",
+            )
+            with mock.patch.dict(os.environ, env, clear=True), redirect_stdout(io.StringIO()):
+                mcp_sync.sync_mcp_config(
+                    template,
+                    agy_cfg,
+                    codex_cfg,
+                    codex_tpl,
+                    opencode_cfg,
+                    copilot_cfg,
+                    existing,
+                    opencode_template=opencode_tpl,
+                    grok_template=grok_tpl,
+                )
+            kept = cast(dict[str, dict[str, object]], tomllib.loads(existing.read_text(encoding="utf-8")))
+            self.assertEqual(kept["cli"], {"installer": "custom"})
+            self.assertEqual(kept["ui"]["status_line"], {"command": "~/.grok/statusline.sh"})
+
     def test_sync_skills_links_copilot_settings_when_enabled(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
