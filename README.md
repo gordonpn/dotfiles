@@ -67,12 +67,15 @@ Codex's base template sets `project_doc_max_bytes = 131072` (128 KiB) for
 combined global and repository instructions, accommodating the shared
 cross-agent handoff policy. Existing `~/.codex/config.toml` files retain `65536`
 during sync; see [MCP setup](docs/mcp-setup.md#the-synchronization-script-binmcp-sync)
-for manual update steps.
+for manual update steps. The template also sets `model_verbosity = "low"`,
+`model_reasoning_summary = "none"`, and `hide_agent_reasoning = true` for new
+configs, and leaves `model_reasoning_effort = "high"`. Sync does not rewrite
+those keys into an existing Codex config.
 
 Antigravity CLI (`agy`) runs inline without alternate screen switching
 (`altScreenMode = "never"`), copies transcript selections on mouse release
-(`copyOnSelect = true`), displays full tool calls and thoughts
-(`verbosity = "high"`), shows active background tasks and subagents
+(`copyOnSelect = true`), keeps tool-call output at minimum verbosity
+(`verbosity = "low"`), shows active background tasks and subagents
 (`hideActiveItems = false`), and animates progress lights at slow speed
 (`runningLightSpeed = "slow"`). These preferences are tracked in
 `dotfiles/gemini/antigravity-cli/settings.json` and symlinked to

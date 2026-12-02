@@ -5,6 +5,9 @@ approvals_reviewer = "auto_review"
 notify = ["/Users/gordonpn/.codex/computer-use/Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient", "turn-ended"]
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
+model_verbosity = "low"
+model_reasoning_summary = "none"
+hide_agent_reasoning = true
 web_search = "indexed"
 project_doc_max_bytes = 131072
 

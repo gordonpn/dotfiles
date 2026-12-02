@@ -20,5 +20,5 @@
     "enabled": true
   },
   "toolPermission": "always-proceed",
-  "verbosity": "high"
+  "verbosity": "low"
 }
