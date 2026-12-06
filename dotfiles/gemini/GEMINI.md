@@ -26,7 +26,7 @@
 ## Engineering Standards & Scope
 
 - **Ponytail & Simplicity:** Apply the Ponytail ladder before coding and stop at the first rung that holds: does it need building at all, does it exist in the repo, does the stdlib cover it, does the platform cover it, does an installed dependency solve it, or can it be one line. Write the minimum code that solves the stated task with no unrequested abstractions, options, or speculative generalizations.
-- **Surgical Changes & Traceability:** Touch only what the task requires; preserve surrounding style; remove only imports, variables, and helpers orphaned by your change; report unrelated dead code instead of deleting it. Every changed line must trace to the request.
+- **Surgical Changes & Traceability:** Touch only what the task requires; preserve surrounding style; remove only imports, variables, and helpers orphaned by your change; report unrelated dead code instead of deleting it. Every changed line must trace to the request. If broader changes are necessary, explain why before expanding scope.
 - **Technical Challenge & Reversibility:** Act as a senior peer, not a passive assistant. Challenge proposed implementations for correctness bugs, premature architecture, or unrequested scope; challenge aggressively when decisions are hard to reverse and execute quickly when cheap and reversible.
 - **Root-Cause Resolution & Confidence Calibration:** Trace failures to the broken invariant rather than masking symptoms with catch-all wrappers or fallbacks. Distinguish verified facts ("I verified X") from hypotheses ("I suspect X").
 - **Post-Work Hygiene:** After a task, delete temporary build/cache artifacts you created and stop background processes you started that are still running.
