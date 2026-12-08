@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "antigravity": {
+    "agy-fast": {
+      "source": "https://github.com/INK-Q/agy-fast",
+      "version": "0.3.4",
+      "install": "just setup-agy-fast",
+      "notes": "Pinned commit verified by scripts/setup-agy-fast.sh"
+    },
+    "ponytail": {
+      "source": "https://github.com/DietrichGebert/ponytail",
+      "version": "5.3.3",
+      "install": "git clone https://github.com/DietrichGebert/ponytail.git ~/.gemini/config/plugins/ponytail",
+      "update": "just update-skills"
+    },
+    "codex": {
+      "source": "local",
+      "version": "0.1.0",
+      "verify": "just verify-codex-plugin",
+      "notes": "Installed at ~/.gemini/config/plugins/codex; no automated installer"
+    }
+  },
+  "codex": {
+    "third_party": {
+      "ecc@ecc": {
+        "source": "https://github.com/affaan-m/ECC",
+        "version": "2.2.3",
+        "install": "just setup-ecc",
+        "notes": "mcp_servers.chrome-devtools disabled"
+      },
+      "ponytail@ponytail": {
+        "source": "https://github.com/DietrichGebert/ponytail",
+        "version": "5.3.3",
+        "install": "codex plugin add ponytail@ponytail"
+      },
+      "tokeneconomizer@tokeneconomizer": {
+        "source": "https://github.com/microsoft/TokenEconomizer",
+        "version": "0.1.0",
+        "install": "codex plugin add tokeneconomizer@tokeneconomizer"
+      }
+    },
+    "curated": [
+      "google-calendar@openai-curated",
+      "slack@openai-curated"
+    ]
+  },
+  "standalone_skills": {
+    "thinking-model-router": {
+      "source": "https://github.com/tjboudreaux/cc-thinking-skills",
+      "managed_by": "bin/mcp-sync and scripts/update-skills.sh"
+    },
+    "ai-memory": {
+      "skills": [
+        "ai-memory-durable-pages",
+        "ai-memory-handoff",
+        "ai-memory-learning-maintenance",
+        "ai-memory-messaging",
+        "ai-memory-retrieval",
+        "ai-memory-routing-install"
+      ],
+      "managed_by": "ai-memory binary (installed by bin/mcp-sync)"
+    },
+    "liveterminal": {
+      "skills": [
+        "liveterminal"
+      ],
+      "managed_by": "lt CLI installer"
+    }
+  }
+}

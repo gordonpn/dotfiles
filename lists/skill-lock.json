@@ -1,0 +1,282 @@
+{
+  "dismissed": {},
+  "skills": {
+    "api-and-interface-design": {
+      "installedAt": "2026-11-22T20:22:36.946Z",
+      "skillFolderHash": "f5d5abdf47ee8817f71a481eaaff9484bccdeda7",
+      "skillPath": "skills/api-and-interface-design/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/addyosmani/agent-skills.git",
+      "updatedAt": "2026-11-22T20:22:36.946Z"
+    },
+    "audit-context-building": {
+      "installedAt": "2026-11-22T20:22:40.890Z",
+      "skillFolderHash": "98670d606bd22401e708372742f62c22d0e5596c",
+      "skillPath": "plugins/audit-context-building/skills/audit-context-building/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/trailofbits/skills.git",
+      "updatedAt": "2026-11-22T20:22:40.890Z"
+    },
+    "brainstorming": {
+      "installedAt": "2026-11-22T19:52:27.756Z",
+      "skillFolderHash": "ebd5b1afb600976b12a4c07fedd9c408c1e82f97",
+      "skillPath": "skills/brainstorming/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "updatedAt": "2026-11-22T19:52:27.756Z"
+    },
+    "codebase-design": {
+      "installedAt": "2026-11-22T19:52:31.613Z",
+      "pluginName": "mattpocock-skills",
+      "skillFolderHash": "4cbe1c131e1ea54109cb1e4e5f3c505810db6606",
+      "skillPath": "skills/engineering/codebase-design/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/mattpocock/skills.git",
+      "updatedAt": "2026-11-22T19:52:31.613Z"
+    },
+    "constant-time-analysis": {
+      "installedAt": "2026-11-22T20:22:40.892Z",
+      "skillFolderHash": "acf3b0d5c34eafd514de4748cf46221973feb30a",
+      "skillPath": "plugins/constant-time-analysis/skills/constant-time-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/trailofbits/skills.git",
+      "updatedAt": "2026-11-22T20:22:40.892Z"
+    },
+    "diagram-design": {
+      "installedAt": "2026-11-22T20:22:31.554Z",
+      "skillFolderHash": "ed58ce288b23b5fc2f26b57e91c794088cc557bd",
+      "skillPath": "skills/diagram-design/SKILL.md",
+      "source": "cathrynlavery/diagram-design",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/cathrynlavery/diagram-design.git",
+      "updatedAt": "2026-11-22T20:22:31.554Z"
+    },
+    "dispatching-parallel-agents": {
+      "installedAt": "2026-11-22T19:52:27.759Z",
+      "skillFolderHash": "15697cb0726c26a66bff737494e8b5266667ba0c",
+      "skillPath": "skills/dispatching-parallel-agents/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "updatedAt": "2026-11-22T19:52:27.759Z"
+    },
+    "domain-modeling": {
+      "installedAt": "2026-11-22T19:52:31.616Z",
+      "pluginName": "mattpocock-skills",
+      "skillFolderHash": "ea30ee454ba264543dbe40737973b1a5afb9f0e6",
+      "skillPath": "skills/engineering/domain-modeling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/mattpocock/skills.git",
+      "updatedAt": "2026-11-22T19:52:31.616Z"
+    },
+    "durable-objects": {
+      "installedAt": "2026-11-22T20:22:38.169Z",
+      "skillFolderHash": "d6a4d7ccb05288d44da0cfc27ce13976bdf44df9",
+      "skillPath": "skills/durable-objects/SKILL.md",
+      "source": "cloudflare/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/cloudflare/skills.git",
+      "updatedAt": "2026-11-22T20:22:38.169Z"
+    },
+    "find-bugs": {
+      "installedAt": "2026-11-22T19:52:30.332Z",
+      "skillFolderHash": "511ece7796877f203c57a2c45a9068ee82587c88",
+      "skillPath": "skills/find-bugs/SKILL.md",
+      "source": "getsentry/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/getsentry/skills.git",
+      "updatedAt": "2026-11-22T19:52:30.332Z"
+    },
+    "gh-address-comments": {
+      "installedAt": "2026-11-22T20:22:35.708Z",
+      "skillFolderHash": "042316bece4a9f832145dcff7d5506e99fe3ecf1",
+      "skillPath": "skills/.curated/gh-address-comments/SKILL.md",
+      "source": "openai/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/openai/skills.git",
+      "updatedAt": "2026-11-22T20:22:35.708Z"
+    },
+    "gh-fix-ci": {
+      "installedAt": "2026-11-22T20:22:35.710Z",
+      "skillFolderHash": "3f99938c9464393f27cc4cc00e4ba17387517803",
+      "skillPath": "skills/.curated/gh-fix-ci/SKILL.md",
+      "source": "openai/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/openai/skills.git",
+      "updatedAt": "2026-11-22T20:22:35.710Z"
+    },
+    "gha-security-review": {
+      "installedAt": "2026-11-22T19:52:30.334Z",
+      "skillFolderHash": "fb6e2d58f1fa676218419807f3a861814b8e640f",
+      "skillPath": "skills/gha-security-review/SKILL.md",
+      "source": "getsentry/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/getsentry/skills.git",
+      "updatedAt": "2026-11-22T19:52:30.334Z"
+    },
+    "grill-with-docs": {
+      "installedAt": "2026-11-22T19:52:31.617Z",
+      "pluginName": "mattpocock-skills",
+      "skillFolderHash": "eedaf2562c83155115e9c649fa3ecaac2e10e81d",
+      "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/mattpocock/skills.git",
+      "updatedAt": "2026-11-22T19:52:31.617Z"
+    },
+    "hallmark": {
+      "installedAt": "2026-11-22T20:22:34.283Z",
+      "pluginName": "hallmark",
+      "skillFolderHash": "ac6d58803694c4b4c31567b6e1e47dd75fce8819",
+      "skillPath": "skills/hallmark/SKILL.md",
+      "source": "nutlope/hallmark",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nutlope/hallmark.git",
+      "updatedAt": "2026-11-22T20:22:34.283Z"
+    },
+    "impeccable": {
+      "installedAt": "2026-11-22T19:52:24.706Z",
+      "skillFolderHash": "c4298d9d001a41c9c2a3797fddee509bc4dd7ba0",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/pbakaus/impeccable.git",
+      "updatedAt": "2026-11-22T19:52:24.706Z"
+    },
+    "improve-codebase-architecture": {
+      "installedAt": "2026-11-22T19:52:31.618Z",
+      "pluginName": "mattpocock-skills",
+      "skillFolderHash": "587147dd230da299cc5e84971cb0a33f6676f8a6",
+      "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/mattpocock/skills.git",
+      "updatedAt": "2026-11-22T19:52:31.618Z"
+    },
+    "open-code-review": {
+      "installedAt": "2026-10-17T23:24:04.319Z",
+      "skillFolderHash": "f96baca3b18ab0e43869f079ff3d5a992de461a6",
+      "skillPath": "skills/open-code-review/SKILL.md",
+      "source": "alibaba/open-code-review",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/alibaba/open-code-review.git",
+      "updatedAt": "2026-11-22T19:57:08.165Z"
+    },
+    "open-code-review-delegate": {
+      "installedAt": "2026-10-17T23:24:04.322Z",
+      "skillFolderHash": "6c7a9c99a6b37ee032010c5190822662858de0aa",
+      "skillPath": "skills/open-code-review-delegate/SKILL.md",
+      "source": "alibaba/open-code-review",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/alibaba/open-code-review.git",
+      "updatedAt": "2026-11-22T19:57:09.834Z"
+    },
+    "performance-optimization": {
+      "installedAt": "2026-11-22T20:22:36.951Z",
+      "skillFolderHash": "dcbfd29d22392c1e2476f7da337537025e30bc51",
+      "skillPath": "skills/performance-optimization/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/addyosmani/agent-skills.git",
+      "updatedAt": "2026-11-22T20:22:36.951Z"
+    },
+    "playwright": {
+      "installedAt": "2026-11-22T20:22:35.710Z",
+      "skillFolderHash": "74888f3c1d5581aea6415e78d5fbd760a8ab2a41",
+      "skillPath": "skills/.curated/playwright/SKILL.md",
+      "source": "openai/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/openai/skills.git",
+      "updatedAt": "2026-11-22T20:22:35.710Z"
+    },
+    "prompt-optimizer": {
+      "installedAt": "2026-11-22T19:52:30.334Z",
+      "skillFolderHash": "430421144182396f95e375a53044327d88df92e8",
+      "skillPath": "skills/prompt-optimizer/SKILL.md",
+      "source": "getsentry/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/getsentry/skills.git",
+      "updatedAt": "2026-11-22T19:52:30.334Z"
+    },
+    "secret-serialization": {
+      "installedAt": "2026-11-22T19:52:30.334Z",
+      "skillFolderHash": "58fc9b9f946d0c971c1d2446e9a3c8802caf1d2b",
+      "skillPath": "skills/secret-serialization/SKILL.md",
+      "source": "getsentry/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/getsentry/skills.git",
+      "updatedAt": "2026-11-22T19:52:30.334Z"
+    },
+    "security-audit": {
+      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+      "installedAt": "2026-11-30T04:31:14.515Z",
+      "skillFolderHash": "ccbc33ed119b28c3ef7b44a7e2081ab191ad63af",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/cloudflare/security-audit-skill.git",
+      "updatedAt": "2026-11-30T04:31:14.515Z"
+    },
+    "security-review": {
+      "installedAt": "2026-11-22T19:52:30.335Z",
+      "skillFolderHash": "7806c573500d4d254edb421542307b5b33b6a804",
+      "skillPath": "skills/security-review/SKILL.md",
+      "source": "getsentry/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/getsentry/skills.git",
+      "updatedAt": "2026-11-22T19:52:30.335Z"
+    },
+    "systematic-debugging": {
+      "installedAt": "2026-11-22T19:52:27.760Z",
+      "skillFolderHash": "774f23e27e35cb0a89ede39156e7b079fbb84190",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "updatedAt": "2026-11-22T19:52:27.760Z"
+    },
+    "ui-ux-pro-max": {
+      "installedAt": "2026-11-22T19:52:25.936Z",
+      "skillFolderHash": "ac00b6c00d5b08f47816c5b29e5ddddb3a40e3bf",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "updatedAt": "2026-11-22T19:52:25.936Z"
+    },
+    "workers-best-practices": {
+      "installedAt": "2026-11-22T20:22:38.172Z",
+      "skillFolderHash": "82b367b39fd2b7fe77bd2859bd09b3cff80907c9",
+      "skillPath": "skills/workers-best-practices/SKILL.md",
+      "source": "cloudflare/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/cloudflare/skills.git",
+      "updatedAt": "2026-11-22T20:22:38.172Z"
+    },
+    "wrangler": {
+      "installedAt": "2026-11-22T20:22:38.173Z",
+      "skillFolderHash": "a008bb54eab6653272b18ee0f74ba656bb19ac8d",
+      "skillPath": "skills/wrangler/SKILL.md",
+      "source": "cloudflare/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/cloudflare/skills.git",
+      "updatedAt": "2026-11-22T20:22:38.173Z"
+    },
+    "writing-skills": {
+      "installedAt": "2026-11-22T19:52:27.760Z",
+      "skillFolderHash": "660ede63b84ce5d07ef28cccc2973165e2ca06e2",
+      "skillPath": "skills/writing-skills/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "updatedAt": "2026-11-22T19:52:27.760Z"
+    }
+  },
+  "version": 3
+}
