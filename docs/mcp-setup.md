@@ -40,6 +40,9 @@ dotfiles/ (Public Repository)
 │   │   └── statusline.py            # Executable Python statusline symlinked to ~/.grok/statusline.sh
 │   └── opencode/
 │       └── opencode.template.json   # Seeded when opencode.json is not a regular file
+├── lists/
+│   ├── agent-plugins.json           # Reconstruction manifest of harnesses, CLIs, plugins, and LaunchAgents
+│   └── skill-lock.json              # External skills CLI lockfile snapshot (refreshed by lists/save.sh)
 └── docs/
     └── mcp-setup.md                 # Architecture documentation
 
@@ -90,6 +93,14 @@ Services: brave_api_key, exa_api_key, tailscale_api_key, uptime_kuma_jwt, health
           github_token, vault_token, slack_bot_token, discord_token, tfe_token,
           postman_api_key, sonarqube_token, sonarqube_org, cloudflare_api_token
 ```
+
+### Inventory & Tracking
+
+To inspect the full MCP, skill, and plugin stack directly from the repository:
+- **MCP servers:** `dotfiles/gemini/mcp_config.template.json` (all 31 servers) and `DEFAULT_CORE_SERVERS` in `scripts/mcp_sync.py` (6 minimal-profile servers).
+- **Custom skills:** `dotfiles/agent-skills/` (7 repository-tracked skills).
+- **External skills:** `lists/skill-lock.json` (snapshot of `~/.agents/.skill-lock.json`, refreshed alongside `Brewfile` by `lists/save.sh`).
+- **Plugins, harnesses, and standalone skills:** `lists/agent-plugins.json` (harnesses, supporting CLIs outside `Brewfile`/`mcp-sync`, non-bundled Antigravity and Codex plugins, tool-installed standalone skills, and macOS local LaunchAgents).
 
 ---
 
