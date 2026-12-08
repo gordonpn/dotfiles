@@ -41,7 +41,7 @@ dotfiles/ (Public Repository)
 │   └── opencode/
 │       └── opencode.template.json   # Seeded when opencode.json is not a regular file
 ├── lists/
-│   ├── agent-plugins.json           # Declarative manifest of plugins and standalone skills
+│   ├── agent-plugins.json           # Reconstruction manifest of harnesses, CLIs, plugins, and LaunchAgents
 │   └── skill-lock.json              # External skills CLI lockfile snapshot (refreshed by lists/save.sh)
 └── docs/
     └── mcp-setup.md                 # Architecture documentation
@@ -100,7 +100,7 @@ To inspect the full MCP, skill, and plugin stack directly from the repository:
 - **MCP servers:** `dotfiles/gemini/mcp_config.template.json` (all 31 servers) and `DEFAULT_CORE_SERVERS` in `scripts/mcp_sync.py` (6 minimal-profile servers).
 - **Custom skills:** `dotfiles/agent-skills/` (7 repository-tracked skills).
 - **External skills:** `lists/skill-lock.json` (snapshot of `~/.agents/.skill-lock.json`, refreshed alongside `Brewfile` by `lists/save.sh`).
-- **Plugins and standalone skills:** `lists/agent-plugins.json` (non-bundled Antigravity and Codex plugins plus tool-installed standalone skills).
+- **Plugins, harnesses, and standalone skills:** `lists/agent-plugins.json` (harnesses, supporting CLIs outside `Brewfile`/`mcp-sync`, non-bundled Antigravity and Codex plugins, tool-installed standalone skills, and macOS local LaunchAgents).
 
 ---
 

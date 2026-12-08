@@ -1,5 +1,55 @@
 {
   "schema_version": 1,
+  "harnesses": {
+    "agy": {
+      "version": "1.5.25",
+      "installed_at": "~/.local/bin/agy"
+    },
+    "codex": {
+      "version": "0.174.0",
+      "installed_at": "~/.local/bin/codex"
+    },
+    "opencode": {
+      "version": "1.19.3",
+      "installed_at": "~/.opencode/bin/opencode"
+    },
+    "copilot": {
+      "version": "1.0.112",
+      "installed_at": "~/.local/bin/copilot"
+    },
+    "grok": {
+      "version": "1.0.104",
+      "installed_at": "~/.local/bin/grok",
+      "install": "curl -fsSL https://x.ai/cli/install.sh | bash"
+    }
+  },
+  "cli_tools": {
+    "cclsp": {
+      "version": "0.7.0",
+      "installed_at": "~/.local/share/pnpm/bin/cclsp",
+      "install": "pnpm add -g cclsp"
+    },
+    "skills": {
+      "version": "1.9.0",
+      "installed_at": "~/.local/share/pnpm/bin/skills",
+      "install": "pnpm add -g skills"
+    },
+    "ocr": {
+      "version": "1.14.9",
+      "installed_at": "~/.local/share/mise/shims/ocr",
+      "source": "https://github.com/alibaba/open-code-review"
+    },
+    "llm": {
+      "version": "0.28",
+      "installed_at": "~/.local/bin/llm",
+      "install": "uv tool install llm"
+    },
+    "lt": {
+      "version": "0.2.64",
+      "installed_at": "~/.local/bin/lt",
+      "notes": "Liveterminal CLI"
+    }
+  },
   "antigravity": {
     "agy-fast": {
       "source": "https://github.com/INK-Q/agy-fast",
@@ -31,12 +81,12 @@
       "ponytail@ponytail": {
         "source": "https://github.com/DietrichGebert/ponytail",
         "version": "5.3.3",
-        "install": "codex plugin add ponytail@ponytail"
+        "install": "codex plugin marketplace add DietrichGebert/ponytail && codex plugin add ponytail@ponytail"
       },
       "tokeneconomizer@tokeneconomizer": {
         "source": "https://github.com/microsoft/TokenEconomizer",
         "version": "0.1.0",
-        "install": "codex plugin add tokeneconomizer@tokeneconomizer"
+        "install": "codex plugin marketplace add microsoft/TokenEconomizer && codex plugin add tokeneconomizer@tokeneconomizer"
       }
     },
     "curated": [
@@ -65,6 +115,23 @@
         "liveterminal"
       ],
       "managed_by": "lt CLI installer"
+    }
+  },
+  "local_launch_agents": {
+    "com.local.agy-watchdog": {
+      "plist": "~/Library/LaunchAgents/com.local.agy-watchdog.plist",
+      "script": "~/.local/bin/agy-watchdog",
+      "purpose": "Monitors and restarts the Antigravity remote-control LaunchAgent"
+    },
+    "com.local.caffeinate": {
+      "plist": "~/Library/LaunchAgents/com.local.caffeinate.plist",
+      "program": "/usr/bin/caffeinate -ims",
+      "purpose": "Prevents system and disk idle sleep while allowing display sleep"
+    },
+    "com.local.lid-display-sleep": {
+      "plist": "~/Library/LaunchAgents/com.local.lid-display-sleep.plist",
+      "script": "~/.local/bin/lid-display-sleep",
+      "purpose": "Sleeps the built-in display when the lid is closed without an external monitor"
     }
   }
 }

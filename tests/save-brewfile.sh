@@ -43,4 +43,4 @@ fi
 diff -u "$tmp/skill-lock.expected" skill-lock.json
 
 jq -e '.skills | length > 0' "$repo/lists/skill-lock.json" >/dev/null
-jq -e 'has("antigravity") and has("codex") and has("standalone_skills")' "$repo/lists/agent-plugins.json" >/dev/null
+jq -e 'has("harnesses") and has("cli_tools") and has("antigravity") and has("codex") and has("standalone_skills") and has("local_launch_agents")' "$repo/lists/agent-plugins.json" >/dev/null
