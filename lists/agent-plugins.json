@@ -53,9 +53,9 @@
   "antigravity": {
     "agy-fast": {
       "source": "https://github.com/INK-Q/agy-fast",
-      "version": "0.3.4",
+      "version": "0.3.2",
       "install": "just setup-agy-fast",
-      "notes": "Pinned commit verified by scripts/setup-agy-fast.sh"
+      "notes": "scripts/setup-agy-fast.sh pins v0.3.2 at 24939e5188485a6110edf5a5e0ca86cfa92cd2cc"
     },
     "ponytail": {
       "source": "https://github.com/DietrichGebert/ponytail",

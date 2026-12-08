@@ -77,3 +77,4 @@ diff -u "$repo/lists/skill-lock.json" skill-lock.json
 
 jq -e '.skills | length > 0' "$repo/lists/skill-lock.json" >/dev/null
 jq -e 'has("harnesses") and has("cli_tools") and has("antigravity") and has("codex") and has("standalone_skills") and has("local_launch_agents")' "$repo/lists/agent-plugins.json" >/dev/null
+jq -e '.antigravity["agy-fast"].version == "0.3.2"' "$repo/lists/agent-plugins.json" >/dev/null
