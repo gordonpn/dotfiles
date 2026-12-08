@@ -42,5 +42,38 @@ if SKILL_LOCK_FILE="$tmp/bad-skill-lock.json" bash "$repo/lists/save.sh" 2>/dev/
 fi
 diff -u "$tmp/skill-lock.expected" skill-lock.json
 
+expect_skill_lock_failure() {
+    local label=$1
+    local path=$2
+    if SKILL_LOCK_FILE="$path" bash "$repo/lists/save.sh" 2>/dev/null; then
+        printf 'Expected the save to fail on %s\n' "$label" >&2
+        exit 1
+    fi
+    diff -u "$tmp/skill-lock.expected" skill-lock.json
+}
+
+: >"$tmp/empty-skill-lock.json"
+expect_skill_lock_failure 'an empty skill lock' "$tmp/empty-skill-lock.json"
+printf ' \n\t\n' >"$tmp/blank-skill-lock.json"
+expect_skill_lock_failure 'a whitespace-only skill lock' "$tmp/blank-skill-lock.json"
+printf 'null\n' >"$tmp/null-skill-lock.json"
+expect_skill_lock_failure 'a null skill lock' "$tmp/null-skill-lock.json"
+
+printf '%s\n' '{"version":3,"skills":{"a":{"source":"org/repo","sourceUrl":"https://user:token@github.com/org/repo.git","token":"dummy"}}}' >"$tmp/secret-skill-lock.json"
+SKILL_LOCK_FILE="$tmp/secret-skill-lock.json" bash "$repo/lists/save.sh"
+printf '%s\n' '{
+  "skills": {
+    "a": {
+      "source": "org/repo",
+      "sourceUrl": "https://github.com/org/repo.git"
+    }
+  },
+  "version": 3
+}' >"$tmp/secret-skill-lock.expected"
+diff -u "$tmp/secret-skill-lock.expected" skill-lock.json
+
+SKILL_LOCK_FILE="$repo/lists/skill-lock.json" bash "$repo/lists/save.sh"
+diff -u "$repo/lists/skill-lock.json" skill-lock.json
+
 jq -e '.skills | length > 0' "$repo/lists/skill-lock.json" >/dev/null
 jq -e 'has("harnesses") and has("cli_tools") and has("antigravity") and has("codex") and has("standalone_skills") and has("local_launch_agents")' "$repo/lists/agent-plugins.json" >/dev/null

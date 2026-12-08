@@ -19,6 +19,36 @@ pnpm ls -g --parseable --depth 0 | grep -i "$pnpm_marker" | awk -F"$pnpm_marker"
 skill_lock="${SKILL_LOCK_FILE:-${HOME}/.agents/.skill-lock.json}"
 if [[ -f "$skill_lock" ]]; then
   skill_lock_tmp=$(mktemp ./skill-lock.json.XXXXXX) || exit 1
-  jq -S . "$skill_lock" >"$skill_lock_tmp" || exit 1
+  # Keep the public inventory fields only, and drop URL userinfo so a
+  # credential in sourceUrl cannot be committed with the snapshot. jq -e
+  # rejects empty, whitespace, and non-object input before the snapshot moves.
+  if ! jq -e -S '
+    def strip_userinfo:
+      if type != "string" then .
+      elif test("^https?://[^/]*@") then
+        capture("^(?<scheme>https?://)[^/]*@(?<rest>.*)") | "\(.scheme)\(.rest)"
+      else . end;
+    def public_skill:
+      {
+        installedAt,
+        skillFolderHash,
+        skillPath,
+        source,
+        sourceType,
+        sourceUrl: (.sourceUrl | strip_userinfo),
+        updatedAt,
+        pluginName,
+        commit
+      } | with_entries(select(.value != null));
+    select(type == "object")
+    | {
+        version,
+        skills: ((.skills // {}) | to_entries | map({key, value: (.value | public_skill)}) | from_entries)
+      }
+      + (if (.dismissed | type) == "object" then {dismissed} else {} end)
+  ' "$skill_lock" >"$skill_lock_tmp"; then
+    printf 'Error: %s is empty or not a JSON object\n' "$skill_lock" >&2
+    exit 1
+  fi
   mv -f "$skill_lock_tmp" skill-lock.json || exit 1
 fi
