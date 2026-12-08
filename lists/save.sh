@@ -20,20 +20,21 @@ skill_lock="${SKILL_LOCK_FILE:-${HOME}/.agents/.skill-lock.json}"
 if [[ -f "$skill_lock" ]]; then
   skill_lock_tmp=$(mktemp ./skill-lock.json.XXXXXX) || exit 1
   # Keep the public inventory fields only, and drop URL userinfo so a
-  # credential in sourceUrl cannot be committed with the snapshot. jq -e
-  # rejects empty, whitespace, and non-object input before the snapshot moves.
+  # credential in source or sourceUrl cannot be committed with the snapshot.
+  # Userinfo stops at /, ?, or #. jq -e rejects empty, whitespace, and
+  # non-object input before the snapshot moves.
   if ! jq -e -S '
     def strip_userinfo:
       if type != "string" then .
-      elif test("^https?://[^/]*@") then
-        capture("^(?<scheme>https?://)[^/]*@(?<rest>.*)") | "\(.scheme)\(.rest)"
+      elif test("^https?://[^/?#]*@") then
+        capture("^(?<scheme>https?://)[^/?#]*@(?<rest>.*)") | "\(.scheme)\(.rest)"
       else . end;
     def public_skill:
       {
         installedAt,
         skillFolderHash,
         skillPath,
-        source,
+        source: (.source | strip_userinfo),
         sourceType,
         sourceUrl: (.sourceUrl | strip_userinfo),
         updatedAt,

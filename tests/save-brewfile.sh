@@ -59,13 +59,21 @@ expect_skill_lock_failure 'a whitespace-only skill lock' "$tmp/blank-skill-lock.
 printf 'null\n' >"$tmp/null-skill-lock.json"
 expect_skill_lock_failure 'a null skill lock' "$tmp/null-skill-lock.json"
 
-printf '%s\n' '{"version":3,"skills":{"a":{"source":"org/repo","sourceUrl":"https://user:token@github.com/org/repo.git","token":"dummy"}}}' >"$tmp/secret-skill-lock.json"
+printf '%s\n' '{"version":3,"skills":{"a":{"source":"org/repo","sourceUrl":"https://user:token@github.com/org/repo.git","token":"dummy"},"b":{"source":"https://user:token@git.example.com/org/repo.git","sourceUrl":"https://user:token@git.example.com/org/repo.git"},"c":{"source":"https://example.com?contact=a@b","sourceUrl":"https://example.com#user@host"}}}' >"$tmp/secret-skill-lock.json"
 SKILL_LOCK_FILE="$tmp/secret-skill-lock.json" bash "$repo/lists/save.sh"
 printf '%s\n' '{
   "skills": {
     "a": {
       "source": "org/repo",
       "sourceUrl": "https://github.com/org/repo.git"
+    },
+    "b": {
+      "source": "https://git.example.com/org/repo.git",
+      "sourceUrl": "https://git.example.com/org/repo.git"
+    },
+    "c": {
+      "source": "https://example.com?contact=a@b",
+      "sourceUrl": "https://example.com#user@host"
     }
   },
   "version": 3
