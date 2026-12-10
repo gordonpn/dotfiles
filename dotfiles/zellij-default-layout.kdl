@@ -1,8 +1,8 @@
-// Default layout: mirrors zellij's stock built-in `compact` layout exactly, a
-// single compact bar with the mode, session and tabs (agent markers included)
-// and no key hints. Against the stock `default` layout's tab bar plus status
-// bar it runs one bar per tab instead of two, redraws less on every tab
-// switch, and gives the panes a row back. Verified with:
+// Default layout: zellij's stock built-in `compact` layout with the bar moved
+// to the top. A single compact bar carries the mode, session and tabs (agent
+// markers included) and no key hints. Against the stock `default` layout's tab
+// bar plus status bar it runs one bar per tab instead of two, redraws less on
+// every tab switch, and gives the panes a row back. Stock layout from:
 //   zellij setup --dump-layout compact
 //
 // To bring the key hints back, paste in the stock default layout:
@@ -13,10 +13,10 @@
 //   wget -O ~/.config/zellij/plugins/zjstatus.wasm \
 //     https://github.com/dj95/zjstatus/releases/latest/download/zjstatus.wasm
 layout {
-    pane
     pane size=1 borderless=true {
         plugin location="compact-bar"
     }
+    pane
 }
 
 // === Minimal flexoki-dark status bar (zjstatus) — uncomment to use ===
